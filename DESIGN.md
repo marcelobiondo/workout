@@ -1,0 +1,23 @@
+# Workout — Design system
+
+Base oficial: @carbon/react. Temas Gray 100 (padrão) e Gray 10. Não recriar tokens de cor e tipografia dos componentes: utilizar as variáveis CSS contextuais do Carbon e seus componentes React.
+
+## Layout
+- Mobile-first, uma coluna; conteúdo centralizado até 800 px no desktop.
+- Espaço lateral padrão de 20 px; respeitar safe areas do iOS.
+- Navegação inferior: Hoje, Fichas, Histórico. Durante edição/detalhe/treino ativo há retorno claro e ação de conclusão dedicada.
+- Cabeçalhos de página 28–40 px, títulos de seção 20 px, carga em destaque junto ao check.
+- Grids de calendário de 7 colunas, hoje à direita na Home, dias anteriores com círculos coloridos.
+- Cards com superfícies retangulares e linha lateral referente à cor da ficha. Sem bordas arredondadas decorativas.
+- Alvos de toque principais de no mínimo 44px. Ações de remoção e cancelamento pedem confirmação.
+
+## Estado e acessibilidade
+- Status iniciado/concluído por texto e cor, não somente cor.
+- Indicador de progresso acessível; todos os controles têm rótulos.
+- O botão de marcar fica desabilitado enquanto persistimos a alteração; falhas são visíveis.
+- Exercício sem foto tem um ícone neutro, nunca uma ilustração que possa simular a execução incorreta.
+- Campos obrigatórios são validados tanto no cliente quanto no servidor.
+- Histórico contém o snapshot das cargas originais.
+
+## Marca
+Wordmark Workout com ponto azul, três barras inclinadas. Ícones PWA PNG de 192px e 512px, originais, gerados de forma determinística. Sem marcas de terceiros na identidade.

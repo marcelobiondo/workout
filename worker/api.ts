@@ -1,0 +1,153 @@
+import { COLORS, MUSCLES, dateKey, type Group, type Draft, type Template, type Session, type Exercise } from '../src/model.ts';
+
+export interface Statement {
+  bind(...values:unknown[]):Statement;
+  first<T=Record<string,unknown>>():Promise<T|null>;
+  all<T=Record<string,unknown>>():Promise<{results:T[]}>;
+  run():Promise<{meta:{changes?:number}}>;
+}
+export interface Database {prepare(sql:string):Statement; batch(statements:Statement[]):Promise<unknown[]>}
+export type Env = {DB:Database; ACCESS_TEAM_DOMAIN?:string; ACCESS_AUD?:string; OWNER_EMAIL?:string; ASSETS?:{fetch(req:Request):Promise<Response>}};
+
+class HttpError extends Error { status:number; constructor(status:number,message:string){super(message);this.status=status;} }
+export const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'}});
+export const reject=(status:number,message:string)=>json({error:message},status);
+const invalid=(message:string):never=>{throw new HttpError(400,message);};
+const str=(value:unknown,max:number,label:string)=> {if(typeof value!=='string'||!value.trim()||value.trim().length>max) return invalid(label);return value.trim();};
+const isId=(x:unknown):x is string=>typeof x==='string'&&/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(x);
+const ensureId=(value:unknown)=>isId(value)?value:invalid('Identificador inválido.');
+function obj(value:unknown):Record<string,unknown> {if(!value||typeof value!=='object'||Array.isArray(value))return invalid('Dados inválidos.');return value as Record<string,unknown>;}
+async function body(req:Request,max=150_000) {
+  if(!req.headers.get('content-type')?.startsWith('application/json')) throw new HttpError(415,'Formato inválido.');
+  if(Number(req.headers.get('content-length')||0)>max) throw new HttpError(413,'Arquivo ou dados muito grandes.');
+  const reader=req.body?.getReader();
+  if(!reader) return invalid('Dados ausentes.');
+  const chunks:Uint8Array[]=[];let length=0;
+  while(true){const {value,done}=await reader.read();if(done)break;length+=value.byteLength;if(length>max){await reader.cancel();throw new HttpError(413,'Arquivo ou dados muito grandes.');}chunks.push(value);}
+  const bytes=new Uint8Array(length);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}
+  try{return obj(JSON.parse(new TextDecoder().decode(bytes)));}catch{return invalid('JSON inválido.');}
+}
+export function validateDraft(v:unknown):Draft {
+  const data=obj(v);
+  const name=str(data.name,80,'Informe um nome para a ficha.');
+  const color=COLORS.includes(data.color as typeof COLORS[number])?String(data.color):COLORS[0];
+  if(!Array.isArray(data.groups)||!data.groups.length||data.groups.length>12)return invalid('Adicione de um a doze grupos musculares.');
+  const ids=new Set<string>();let count=0;
+  const groups:Group[]=data.groups.map(raw=>{
+    const g=obj(raw), id=ensureId(g.id);
+    if(ids.has(id))return invalid('Grupos duplicados.');ids.add(id);
+    const groupName=str(g.name,60,'Nome do grupo inválido.');
+    if(!MUSCLES.includes(groupName as typeof MUSCLES[number])) return invalid('Grupo muscular inválido.');
+    if(!Array.isArray(g.exercises)||!g.exercises.length) return invalid('Cada grupo precisa de pelo menos um exercício.');
+    const exercises:Exercise[]=g.exercises.map(rawExercise=>{
+      count++;if(count>80)return invalid('Máximo de 80 exercícios por ficha.');
+      const e=obj(rawExercise),eid=ensureId(e.id);if(ids.has(eid))return invalid('Exercício duplicado.');ids.add(eid);
+      const weight=e.weight===null?null:Number(e.weight);
+      if(weight!==null&&(!Number.isFinite(weight)||weight<0||weight>10000))return invalid('Carga inválida.');
+      const sets=Number(e.sets);
+      if(!Number.isInteger(sets)||sets<1||sets>100)return invalid('Quantidade de séries inválida.');
+      const reps=str(e.reps,24,'Informe as repetições.');
+      return {id:eid,name:str(e.name,100,'Informe o exercício.'),weight,sets,reps,...(e.photoId?{photoId:ensureId(e.photoId)}:{})};
+    });
+    return {id,name:groupName,exercises};
+  });
+  if(new Set(groups.map(g=>g.name)).size!==groups.length)return invalid('Use cada grupo muscular apenas uma vez.');
+  return {name,color,groups};
+}
+type Row={id:string;name:string;color:string;groups_json:string;created_at:string;updated_at:string;template_id:string;day:string;started_at:string;finished_at:string|null;status:Session['status']};
+type CheckRow={session_id:string;exercise_id:string};
+const toTemplate=(r:Row):Template=>({id:r.id,name:r.name,color:r.color,groups:JSON.parse(r.groups_json),createdAt:r.created_at,updatedAt:r.updated_at});
+const toSession=(r:Row,checks:CheckRow[]):Session=>({id:r.id,templateId:r.template_id,name:r.name,color:r.color,groups:JSON.parse(r.groups_json),day:r.day,startedAt:r.started_at,finishedAt:r.finished_at,status:r.status,checked:checks.filter(c=>c.session_id===r.id).map(c=>c.exercise_id)});
+async function getSession(db:Database,id:string) {const row=await db.prepare('SELECT * FROM sessions WHERE id = ?').bind(id).first<Row>();if(!row)throw new HttpError(404,'Treino não encontrado.');const checks=await db.prepare('SELECT session_id, exercise_id FROM session_checks WHERE session_id = ?').bind(id).all<CheckRow>();return toSession(row,checks.results);}
+async function checkPhotoIds(db:Database,draft:Draft) {for(const id of new Set(draft.groups.flatMap(g=>g.exercises.map(e=>e.photoId).filter(Boolean)))){if(!await db.prepare('SELECT id FROM photos WHERE id = ?').bind(id).first())throw new HttpError(400,'Imagem não encontrada.');}}
+const PATH_ID='([0-9a-f-]{36})';
+const templatePath=new RegExp('^/api/templates/'+PATH_ID+'$','i');
+const sessionPath=new RegExp('^/api/sessions/'+PATH_ID+'/(check|finish|cancel)$','i');
+const photoPath=new RegExp('^/api/photos/'+PATH_ID+'$','i');
+export async function handleApi(req:Request,env:Env):Promise<Response> {
+  const db=env.DB,url=new URL(req.url), path=url.pathname,method=req.method;
+  try {
+    if(!['GET','HEAD'].includes(method)&&req.headers.get('origin')!==url.origin)throw new HttpError(403,'Origem não autorizada.');
+    if(path==='/api/bootstrap'&&method==='GET') {
+      // Personal app: complete history, including active sessions, but not cancelled entries.
+      const [templates,sessions,checks]=await Promise.all([
+        db.prepare('SELECT * FROM templates WHERE archived_at IS NULL ORDER BY created_at, id').all<Row>(),
+        db.prepare("SELECT * FROM sessions WHERE status != 'cancelled' ORDER BY started_at DESC").all<Row>(),
+        db.prepare("SELECT c.session_id,c.exercise_id FROM session_checks c JOIN sessions s ON s.id=c.session_id WHERE s.status!='cancelled'").all<CheckRow>()
+      ]);
+      const mapped=sessions.results.map(r=>toSession(r,checks.results));
+      return json({templates:templates.results.map(toTemplate),sessions:mapped,today:dateKey(),active:mapped.find(s=>s.status==='active')??null});
+    }
+    if(path==='/api/templates'&&method==='POST') {
+      const draft=validateDraft(await body(req));await checkPhotoIds(db,draft);
+      const id=crypto.randomUUID(),now=new Date().toISOString();
+      await db.prepare('INSERT INTO templates(id,name,color,groups_json,created_at,updated_at) VALUES(?,?,?,?,?,?)')
+        .bind(id,draft.name,draft.color,JSON.stringify(draft.groups),now,now).run();
+      return json({id},201);
+    }
+    const tpl=path.match(templatePath);
+    if(tpl&&method==='PUT') {
+      const id=ensureId(tpl[1]),draft=validateDraft(await body(req));await checkPhotoIds(db,draft);
+      const result=await db.prepare('UPDATE templates SET name=?, color=?, groups_json=?, updated_at=? WHERE id=? AND archived_at IS NULL')
+        .bind(draft.name,draft.color,JSON.stringify(draft.groups),new Date().toISOString(),id).run();
+      if(!result.meta.changes)throw new HttpError(404,'Ficha não encontrada.');
+      return json({id});
+    }
+    if(tpl&&method==='DELETE') {
+      const id=ensureId(tpl[1]);
+      const result=await db.prepare('UPDATE templates SET archived_at=? WHERE id=? AND archived_at IS NULL').bind(new Date().toISOString(),id).run();
+      if(!result.meta.changes)throw new HttpError(404,'Ficha não encontrada.');
+      return json({id});
+    }
+    if(path==='/api/sessions'&&method==='POST') {
+      const {templateId}=await body(req),id=crypto.randomUUID(),now=new Date().toISOString();
+      const tid=ensureId(templateId);
+      // Insert from template atomically; the unique partial index guarantees only one active workout.
+      const result=await db.prepare("INSERT OR IGNORE INTO sessions(id,template_id,name,color,groups_json,day,started_at,status) SELECT ?,id,name,color,groups_json,?,?,'active' FROM templates WHERE id=? AND archived_at IS NULL")
+        .bind(id,dateKey(),now,tid).run();
+      if(!result.meta.changes) {
+        const active=await db.prepare("SELECT id FROM sessions WHERE status='active'").first<{id:string}>();
+        if(active)throw new HttpError(409,'Já existe um treino em andamento. Retome ou finalize antes de começar outro.');
+        throw new HttpError(404,'Ficha não encontrada.');
+      }
+      return json(await getSession(db,id),201);
+    }
+    const session=path.match(sessionPath);
+    if(session&&method==='POST') {
+      const id=ensureId(session[1]),action=session[2];
+      const workout=await getSession(db,id);
+      if(workout.status!=='active')throw new HttpError(409,'Esse treino já foi encerrado.');
+      if(action==='check') {
+        const {exerciseId,checked}=await body(req);
+        const eid=ensureId(exerciseId);
+        if(typeof checked!=='boolean'||!workout.groups.some(g=>g.exercises.some(e=>e.id===eid)))return invalid('Exercício inválido.');
+        if(checked)await db.prepare("INSERT OR IGNORE INTO session_checks(session_id,exercise_id) SELECT id,? FROM sessions WHERE id=? AND status='active'").bind(eid,id).run();
+        else await db.prepare("DELETE FROM session_checks WHERE session_id=? AND exercise_id=? AND EXISTS(SELECT 1 FROM sessions WHERE id=? AND status='active')").bind(id,eid,id).run();
+      } else {
+        const result=await db.prepare("UPDATE sessions SET status=?,finished_at=? WHERE id=? AND status='active'").bind(action==='finish'?'completed':'cancelled',new Date().toISOString(),id).run();
+        if(!result.meta.changes)throw new HttpError(409,'Esse treino já foi encerrado.');
+      }
+      return json(await getSession(db,id));
+    }
+    if(path==='/api/photos'&&method==='POST') {
+      const b=await body(req,350_000);
+      const mime=b.mime,data=b.data;
+      if(!['image/jpeg','image/png','image/webp'].includes(String(mime))||typeof data!=='string'||data.length>320_000||!data.length||!/^[A-Za-z0-9+/]+={0,2}$/.test(data))return invalid('Envie uma imagem JPEG, PNG ou WebP de até 240 KB.');
+      let bytes:string;try{bytes=atob(data);}catch{return invalid('Imagem inválida.');}
+      const valid=(mime==='image/jpeg'&&bytes.charCodeAt(0)===255&&bytes.charCodeAt(1)===216)||(mime==='image/png'&&bytes.startsWith('\x89PNG\r\n\x1a\n'))||(mime==='image/webp'&&bytes.startsWith('RIFF')&&bytes.slice(8,12)==='WEBP');
+      if(!valid)return invalid('Formato de imagem inválido.');
+      const id=crypto.randomUUID();await db.prepare('INSERT INTO photos(id,mime,data,created_at) VALUES(?,?,?,?)').bind(id,mime,data,new Date().toISOString()).run();return json({id},201);
+    }
+    const photo=path.match(photoPath);
+    if(photo&&method==='GET') {
+      const row=await db.prepare('SELECT mime,data FROM photos WHERE id=?').bind(ensureId(photo[1])).first<{mime:string;data:string}>();
+      if(!row)throw new HttpError(404,'Imagem não encontrada.');
+      return new Response(Uint8Array.from(atob(row.data),c=>c.charCodeAt(0)),{headers:{'content-type':row.mime,'cache-control':'private, no-store','x-content-type-options':'nosniff'}});
+    }
+    return reject(404,'Operação não encontrada.');
+  } catch(err) {
+    if(err instanceof HttpError)return reject(err.status,err.message);
+    console.error('Workout API failure',err instanceof Error?err.message:'unknown');
+    return reject(500,'Não foi possível acessar os dados. Tente novamente ou confira a configuração do banco.');
+  }
+}
