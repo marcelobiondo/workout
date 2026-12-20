@@ -46,6 +46,8 @@ button:disabled { cursor:not-allowed; }
 .page-heading { margin-bottom:24px; }
 .page-heading h1 { font-size:clamp(28px,6vw,40px);font-weight:500;letter-spacing:-.85px;line-height:1.13; }
 .page-heading p { margin:8px 0 0; }
+.account-line { overflow-wrap:anywhere; }
+.account-line .text-action { min-height:44px; }
 .today-heading { margin-bottom:28px; }
 .eyebrow { font-size:13px;color:var(--cds-text-secondary);text-transform:capitalize;margin:0 0 8px!important; }
 .muted { color:var(--cds-text-secondary);font-size:13px;line-height:1.45; }
