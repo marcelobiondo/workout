@@ -5,9 +5,11 @@ import {readFileSync} from 'node:fs';
 import {handleApi,validateDraft,type Database,type Statement} from '../worker/api.ts';
 import {dateKey,addDays,dayDiff,exerciseCount,type Draft} from '../src/model.ts';
 
-function makeDb(){
+function makeDb(migrate=true){
   const sqlite=new DatabaseSync(':memory:');
   sqlite.exec(readFileSync(new URL('../migrations/0001_initial.sql',import.meta.url),'utf8'));
+  if(migrate)sqlite.exec(readFileSync(new URL('../migrations/0002_multiuser.sql',import.meta.url),'utf8'));
+  sqlite.exec('PRAGMA foreign_keys=ON');
   const db:Database={
     prepare(sql:string):Statement {
       let values:unknown[]=[];
@@ -21,8 +23,10 @@ function fixture():Draft{
   return {name:'Treino A',color:'#4589ff',groups:[{id:crypto.randomUUID(),name:'Peito',exercises:[{id:crypto.randomUUID(),name:'Supino',weight:40,sets:3,reps:'12'}]},{id:crypto.randomUUID(),name:'Tríceps',exercises:[{id:crypto.randomUUID(),name:'Tríceps corda',weight:null,sets:3,reps:'8–12'}]}]};
 }
 const base='https://workout.test';
-async function call(db:Database,path:string,method='GET',body?:unknown,origin=base) {
-  const response=await handleApi(new Request(base+path,{method,headers:{origin,'content-type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})}),{DB:db});
+const owner={key:'legacy-owner',email:'owner@example.com',displayName:'Marcelo'};
+const second={key:'email:second@example.com',email:'second@example.com',displayName:'Second'};
+async function call(db:Database,path:string,method='GET',body?:unknown,origin=base,identity=owner) {
+  const response=await handleApi(new Request(base+path,{method,headers:{origin,'content-type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})}),{DB:db},identity);
   return {status:response.status,data:await response.json(),cache:response.headers.get('cache-control')};
 }
 
@@ -86,13 +90,66 @@ test('cross-origin mutations rejected, invalid image rejected',async()=>{
 import {authorize} from '../worker/auth.ts';
 test('authentication guard fails closed for missing configuration, missing token, invalid signature or wrong account',async()=>{
   const {db,sqlite}=makeDb();
-  const env={DB:db,ACCESS_TEAM_DOMAIN:'https://test.cloudflareaccess.com',ACCESS_AUD:'audience',OWNER_EMAIL:'owner@example.com'};
+  const env={DB:db,ACCESS_TEAM_DOMAIN:'https://test.cloudflareaccess.com',ACCESS_AUD:'audience',OWNER_EMAIL:'owner@example.com',ADDITIONAL_EMAILS:'second@example.com'};
   const noToken=new Request(base+'/api/bootstrap'),req=new Request(base+'/api/bootstrap',{headers:{'Cf-Access-Jwt-Assertion':'test-token'}});
   const verify=async()=>({email:'owner@example.com'});
-  assert.equal((await authorize(req,{DB:db},verify))?.status,503);
-  assert.equal((await authorize(noToken,env,verify))?.status,401);
-  assert.equal((await authorize(req,env,async()=>{throw new Error('bad signature')}))?.status,401);
-  assert.equal((await authorize(req,env,async()=>({email:'other@example.com'})))?.status,403);
-  assert.equal(await authorize(req,env,verify),null);
+  assert.equal((await authorize(req,{DB:db},verify) as Response).status,503);
+  assert.equal((await authorize(noToken,env,verify) as Response).status,401);
+  assert.equal((await authorize(req,env,async()=>{throw new Error('bad signature')}) as Response).status,401);
+  assert.equal((await authorize(req,env,async()=>({email:'other@example.com'})) as Response).status,403);
+  assert.deepEqual(await authorize(req,env,verify),owner);
+  assert.deepEqual(await authorize(req,env,async()=>({email:'SECOND@example.com'})),second);
+  assert.equal((await authorize(req,{...env,ADDITIONAL_EMAILS:''},async()=>({email:'second@example.com'})) as Response).status,403);
+  sqlite.close();
+});
+
+// Existing rows and checks survive the schema upgrade and remain private.
+test('migration preserves previous owner data and isolates every account resource',async()=>{
+  const {db,sqlite}=makeDb(false), f=fixture();
+  const tpl=crypto.randomUUID(),session=crypto.randomUUID(),photo=crypto.randomUUID(),ex=f.groups[0].exercises[0].id;
+  f.groups[0].exercises[0].photoId=photo;
+  const now=new Date().toISOString();
+  sqlite.prepare('INSERT INTO photos VALUES(?,?,?,?)').run(photo,'image/png','iVBORw0KGgo=',now);
+  sqlite.prepare('INSERT INTO templates VALUES(?,?,?,?,?,?,NULL)').run(tpl,f.name,f.color,JSON.stringify(f.groups),now,now);
+  sqlite.prepare('INSERT INTO sessions VALUES(?,?,?,?,?,?,?,?,?)').run(session,tpl,f.name,f.color,JSON.stringify(f.groups),dateKey(),now,null,'active');
+  sqlite.prepare('INSERT INTO session_checks VALUES(?,?)').run(session,ex);
+  sqlite.exec(readFileSync(new URL('../migrations/0002_multiuser.sql',import.meta.url),'utf8'));
+  const asSecond=(path:string,method='GET',body?:unknown)=>call(db,path,method,body,base,second);
+  const own=await call(db,'/api/bootstrap');
+  assert.equal(own.data.user.email,owner.email);
+  assert.equal(own.data.templates[0].id,tpl);
+  assert.equal(own.data.active.id,session);
+  assert.deepEqual(own.data.active.checked,[ex]);
+  const empty=await asSecond('/api/bootstrap');
+  assert.equal(empty.data.user.email,second.email);
+  assert.deepEqual(empty.data.templates,[]);
+  assert.deepEqual(empty.data.sessions,[]);
+  assert.equal(empty.data.active,null);
+  assert.equal((await asSecond('/api/templates/'+tpl,'PUT',fixture())).status,404);
+  assert.equal((await asSecond('/api/templates/'+tpl,'DELETE')).status,404);
+  assert.equal((await asSecond('/api/templates','POST',f)).status,400); // borrowed photo denied
+  assert.equal((await asSecond('/api/sessions','POST',{templateId:tpl})).status,404);
+  for(const action of ['check','finish','cancel'])assert.equal((await asSecond('/api/sessions/'+session+'/'+action,'POST',{exerciseId:ex,checked:false})).status,404);
+  assert.equal((await asSecond('/api/photos/'+photo)).status,404);
+  const validPhoto=await handleApi(new Request(base+'/api/photos/'+photo),{DB:db},owner);
+  assert.equal(validPhoto.status,200);assert.equal(validPhoto.headers.get('cache-control'),'private, no-store');
+  const secondPhoto=await asSecond('/api/photos','POST',{mime:'image/png',data:'iVBORw0KGgo='});
+  assert.equal(secondPhoto.status,201);
+  assert.equal((await call(db,'/api/photos/'+secondPhoto.data.id)).status,404);
+  const f2=fixture();f2.groups[0].exercises[0].photoId=secondPhoto.data.id;
+  // A malicious client cannot choose the owner in JSON.
+  const t2=await asSecond('/api/templates','POST',{...f2,owner_key:owner.key});
+  assert.equal(t2.status,201);
+  assert.equal((await call(db,'/api/templates/'+t2.data.id,'PUT',fixture())).status,404);
+  const s2=await asSecond('/api/sessions','POST',{templateId:t2.data.id});
+  assert.equal(s2.status,201);
+  assert.equal((await asSecond('/api/sessions','POST',{templateId:t2.data.id})).status,409);
+  assert.equal((await call(db,'/api/bootstrap')).data.active.id,session);
+  assert.equal((await asSecond('/api/bootstrap')).data.active.id,s2.data.id);
+  assert.equal((await call(db,'/api/sessions/'+s2.data.id+'/finish','POST',{})).status,404);
+  assert.equal((await asSecond('/api/sessions/'+s2.data.id+'/finish','POST',{})).status,200);
+  assert.equal((await call(db,'/api/bootstrap')).data.active.id,session);
+  assert.equal((await asSecond('/api/bootstrap')).data.sessions.length,1);
+  assert.equal((await call(db,'/api/bootstrap')).data.sessions.length,1);
   sqlite.close();
 });
