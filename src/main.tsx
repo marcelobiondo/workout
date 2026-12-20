@@ -1,6 +1,6 @@
 import {useEffect,useState,type CSSProperties,type FormEvent,type ReactNode} from 'react';
 import {createRoot} from 'react-dom/client';
-import {Button,Checkbox,GlobalTheme,InlineNotification,Loading,Select,SelectItem,TextInput,Tile} from '@carbon/react';
+import {Button,Checkbox,Column,GlobalTheme,Grid,InlineNotification,Loading,Select,SelectItem,TextInput,Tile} from '@carbon/react';
 import {Add,ArrowLeft,ArrowRight,Calendar,Checkmark,ChevronLeft,ChevronRight,Edit,Home,Image as ImageIcon,List, Moon,Sun,TrashCan,Copy,ArrowUp,ArrowDown} from '@carbon/react/icons';
 import {api,uploadPhoto} from './client.ts';
 import {addDays,CATALOG,COLORS,dateKey,dayDiff,exerciseCount,formatDay,labelDays,MUSCLES,newExercise,uid,weightLabel,type Bootstrap,type Draft,type Exercise,type Group,type Session,type Template} from './model.ts';
@@ -21,6 +21,9 @@ function Photo({exercise}:{exercise:Exercise}){
 }
 function IconButton({label,children,onClick,disabled=false,className=''}:{label:string;children:ReactNode;onClick:()=>void;disabled?:boolean;className?:string}){
   return <button type="button" title={label} aria-label={label} className={'icon-button '+className} disabled={disabled} onClick={onClick}>{children}</button>;
+}
+function Navigation({page,onNavigate,className}:{page:Page;onNavigate:(id:(typeof NAV)[number]['id'])=>void;className:string}){
+  return <nav className={'app-nav '+className} aria-label="Navegação principal">{NAV.map(({id,title,Icon})=><button type="button" className={page===id?'nav-selected':''} key={id} aria-current={page===id?'page':undefined} onClick={()=>onNavigate(id)}><Icon size={24}/><span>{title}</span></button>)}</nav>;
 }
 function SectionHeading({children,action}:{children:ReactNode;action?:ReactNode}){
   return <div className="section-heading"><h2>{children}</h2>{action}</div>;
@@ -80,6 +83,7 @@ function History({today,sessions,chosen,onChoose,onOpen}:{today:string;sessions:
   const monthCount=sessions.filter(s=>s.day.startsWith(month)&&s.status==='completed').length;
   return <>
     <div className="page-heading"><h1>Histórico</h1><p className="muted">Consulte as fichas executadas em cada dia.</p></div>
+    <Grid fullWidth className="workspace-grid history-grid"><Column sm={4} md={8} lg={8} className="workspace-column">
     <section className="month">
       <div className="section-heading"><IconButton label="Mês anterior" onClick={()=>shift(-1)}><ChevronLeft/></IconButton><h2 className="month-title">{formatDay(first,{month:'long',year:'numeric'})}</h2><IconButton label="Próximo mês" onClick={()=>shift(1)} disabled={month>=today.slice(0,7)}><ChevronRight/></IconButton></div>
       <div className="month-grid">{['D','S','T','Q','Q','S','S'].map((d,i)=><span className="month-weekday" key={i}>{d}</span>)}
@@ -88,8 +92,10 @@ function History({today,sessions,chosen,onChoose,onOpen}:{today:string;sessions:
       </div>
       <div className="month-footer"><span>{monthCount} {monthCount===1?'treino concluído':'treinos concluídos'}</span><button className="text-action" onClick={()=>onChoose(today)}>Hoje</button></div>
     </section>
+    </Column><Column sm={4} md={8} lg={8} className="workspace-column history-detail">
     <SectionHeading>{formatDay(chosen,{weekday:'long',day:'numeric',month:'long'})}</SectionHeading>
     {sessions.filter(s=>s.day===chosen).length?sessions.filter(s=>s.day===chosen).map(s=><SessionRow key={s.id} session={s} open={()=>onOpen(s)}/>):<Tile className="empty-state"><Calendar size={24}/><h3>Nenhum treino registrado</h3><p>Os treinos iniciados neste dia aparecerão aqui.</p></Tile>}
+    </Column></Grid>
   </>;
 }
 function ExerciseList({session,interactive,busy,onCheck}:{session:Session;interactive:boolean;busy:boolean;onCheck?:(ex:Exercise,val:boolean)=>void}){
@@ -101,9 +107,11 @@ function Active({session,busy,onCheck,onFinish,onCancel,back}:{session:Session;b
   return <>
     <div className="subnav"><IconButton label="Voltar" onClick={back}><ArrowLeft/></IconButton><StatusLabel session={session}/></div>
     <div className="page-heading"><h1>{session.name}</h1><p className="muted">{groupsLabel(session.groups)}</p></div>
+    <div className="active-layout">
     <Tile className="progress-tile"><div className="progress-heading"><span>Exercícios realizados</span><strong>{done}/{total}</strong></div><div className="progress-track" role="progressbar" aria-label="Exercícios realizados" aria-valuenow={done} aria-valuemax={total} aria-valuemin={0}><span style={{width:percent+'%'}}/></div></Tile>
-    <ExerciseList session={session} interactive busy={busy} onCheck={onCheck}/>
+    <div className="active-exercises"><ExerciseList session={session} interactive busy={busy} onCheck={onCheck}/></div>
     <div className="finish-actions"><Button className="wide-button" disabled={busy} renderIcon={Checkmark} onClick={()=>{if(done===total||window.confirm(`Você marcou ${done} de ${total} exercícios. Concluir mesmo assim?`))onFinish();}}>Concluir treino</Button><Button kind="ghost" size="sm" disabled={busy} onClick={()=>{if(window.confirm('Cancelar este treino? Ele não aparecerá no histórico.'))onCancel();}}>Cancelar treino</Button></div>
+    </div>
   </>;
 }
 function DraftEditor({initial,templates,editId,busy,onSave,onBack}:{initial:Draft;templates:Template[];editId:string|null;busy:boolean;onSave:(d:Draft)=>void;onBack:()=>void}){
@@ -129,7 +137,7 @@ function DraftEditor({initial,templates,editId,busy,onSave,onBack}:{initial:Draf
     <div className="color-picker"><span className="field-label">Cor no calendário</span><div className="swatches">{COLORS.map((color,i)=><button type="button" key={color} aria-label={colorName(i)} aria-pressed={draft.color===color} className={'swatch '+(draft.color===color?'selected':'')} style={{background:color}} onClick={()=>setDraft(d=>({...d,color}))}>{draft.color===color&&<Checkmark size={18}/>}</button>)}</div></div>
     {draft.groups.map((group,gi)=><section key={group.id} className="editor-group">
       <SectionHeading action={<div className="inline-controls"><IconButton label={'Mover '+group.name+' para cima'} onClick={()=>setDraft(d=>({...d,groups:move(d.groups,gi,-1)}))} disabled={gi===0}><ArrowUp/></IconButton><IconButton label={'Mover '+group.name+' para baixo'} onClick={()=>setDraft(d=>({...d,groups:move(d.groups,gi,1)}))} disabled={gi===draft.groups.length-1}><ArrowDown/></IconButton><IconButton label={'Remover '+group.name} onClick={()=>{if(!group.exercises.length||window.confirm('Remover este grupo e seus exercícios da ficha?'))setDraft(d=>({...d,groups:d.groups.filter(g=>g.id!==group.id)}));}}><TrashCan/></IconButton></div>}>{group.name}</SectionHeading>
-      {group.exercises.map((ex,ei)=><Tile className="editor-exercise" key={ex.id}>
+      <div className="editor-exercises">{group.exercises.map((ex,ei)=><Tile className="editor-exercise" key={ex.id}>
         <div className="editor-exercise-top"><Photo exercise={ex}/><TextInput id={'exercise-'+ex.id} labelText="Exercício" maxLength={100} required value={ex.name} placeholder="Nome do exercício" onChange={e=>patchExercise(group.id,ex.id,{name:e.target.value})}/><IconButton label={'Remover '+(ex.name||'exercício')} onClick={()=>patchGroup(group.id,g=>({...g,exercises:g.exercises.filter(x=>x.id!==ex.id)}))}><TrashCan/></IconButton></div>
         <div className="editor-fields">
           <TextInput id={'weight-'+ex.id} labelText="Carga (kg)" type="number" min="0" max="10000" step="0.25" placeholder="Sem carga" value={ex.weight??''} onChange={e=>patchExercise(group.id,ex.id,{weight:e.target.value===''?null:Number(e.target.value)})}/>
@@ -140,7 +148,7 @@ function DraftEditor({initial,templates,editId,busy,onSave,onBack}:{initial:Draf
           {ex.photoId&&<button type="button" className="text-action" onClick={()=>patchExercise(group.id,ex.id,{photoId:undefined})}>Remover imagem</button>}
           <div className="inline-controls"><IconButton label="Mover exercício para cima" disabled={ei===0} onClick={()=>patchGroup(group.id,g=>({...g,exercises:move(g.exercises,ei,-1)}))}><ArrowUp/></IconButton><IconButton label="Mover exercício para baixo" disabled={ei===group.exercises.length-1} onClick={()=>patchGroup(group.id,g=>({...g,exercises:move(g.exercises,ei,1)}))}><ArrowDown/></IconButton></div>
         </div>
-      </Tile>)}
+      </Tile>)}</div>
       {picking===group.id?<div className="picker"><Select id={'catalog-'+group.id} labelText="Escolha um exercício" value="" onChange={e=>{if(e.target.value)addExercise(group.id,e.target.value==='__custom'?'':e.target.value);}}><SelectItem value="" text="Selecione"/>{[...new Set([...(CATALOG[group.name]||[]),...templates.flatMap(t=>t.groups.filter(g=>g.name===group.name).flatMap(g=>g.exercises.map(e=>e.name)))])].map(name=><SelectItem key={name} value={name} text={name}/>)}<SelectItem value="__custom" text="+ Outro exercício"/></Select><Button type="button" kind="ghost" size="sm" onClick={()=>setPicking(null)}>Cancelar</Button></div>:<Button type="button" kind="ghost" size="sm" renderIcon={Add} onClick={()=>setPicking(group.id)}>Adicionar exercício</Button>}
     </section>)}
     <div className="add-group">
@@ -177,23 +185,28 @@ function App(){
   const detail=data?.sessions.find(s=>s.id===detailId);
   const last=data?lastCompleted(data.sessions):undefined;
   const activePage=page==='editor'||page==='detail'||page==='active';
-  const header=<header className="app-header"><button className="wordmark" onClick={()=>{if(page!=='editor'||window.confirm('Sair da edição?'))go('today');}} aria-label="Workout, início"><span className="brand-mark"><span/><span/><span/></span>workout<span className="brand-period">.</span></button><IconButton label={theme==='g100'?'Ativar modo claro':'Ativar modo escuro'} onClick={()=>setTheme(t=>t==='g100'?'g10':'g100')}>{theme==='g100'?<Sun size={22}/>:<Moon size={22}/>}</IconButton></header>;
+  const navigate=(id:(typeof NAV)[number]['id'])=>{if(id==='history')setDay(today);go(id);};
+  const header=<header className="app-header"><div className="header-inner"><button className="wordmark" onClick={()=>{if(page!=='editor'||window.confirm('Sair da edição?'))go('today');}} aria-label="Workout, início"><span className="brand-mark"><span/><span/><span/></span>workout<span className="brand-period">.</span></button>{!activePage&&<Navigation page={page} onNavigate={navigate} className="desktop-nav"/>}<IconButton label={theme==='g100'?'Ativar modo claro':'Ativar modo escuro'} onClick={()=>setTheme(t=>t==='g100'?'g10':'g100')}>{theme==='g100'?<Sun size={22}/>:<Moon size={22}/>}</IconButton></div></header>;
   return <GlobalTheme theme={theme}><div className="app-shell">
     {header}
-    <main className="main-content" aria-busy={busy||initialLoading}>
+    <main className={'main-content page-'+page+(activePage?' without-bottom-nav':'')} aria-busy={busy||initialLoading}>
       {error&&<div className="message"><InlineNotification kind="error" title={error} lowContrast onCloseButtonClick={()=>setError('')}/></div>}
       {initialLoading?<div className="loading-state"><Loading withOverlay={false} description="Carregando treinos"/></div>:!data?<Tile className="empty-state"><h2>Não foi possível carregar o Workout</h2><p>Verifique a autenticação e sua conexão.</p><Button onClick={retry}>Tentar novamente</Button></Tile>:<>
         {page==='today'&&<>
           <div className="page-heading today-heading"><p className="eyebrow">{formatDay(today,{weekday:'long',day:'numeric',month:'long'})}</p><h1>Bora treinar, Marcelo!</h1></div>
+          <Grid fullWidth className="workspace-grid today-grid">
+          <Column sm={4} md={8} lg={6} className="workspace-column today-overview">
           <WeekStrip today={today} sessions={data.sessions} onDay={chooseDay}/>
           {last&&<div className="last-session"><span className="dot" style={{background:last.color}}/> <span>Último treino: <strong>{last.name}</strong> · {labelDays(today,last.day)}</span></div>}
           {active&&<Tile className="resume-tile"><div><StatusLabel session={active}/><h3>{active.name}</h3><p>{active.checked.length} de {exerciseCount(active.groups)} exercícios</p></div><Button kind="primary" size="md" renderIcon={ArrowRight} onClick={()=>go('active')}>Retomar</Button></Tile>}
+          </Column><Column sm={4} md={8} lg={10} className="workspace-column today-workouts">
           <SectionHeading action={<IconButton label="Nova ficha" onClick={()=>edit()}><Add size={24}/></IconButton>}>O que vamos treinar hoje?</SectionHeading>
-          {data.templates.length?data.templates.map(t=><WorkoutCard key={t.id} template={t} sessions={data.sessions} today={today} onStart={()=>start(t)} disabled={busy||!!active}/>):<Tile className="empty-state"><List size={32}/><h3>Crie sua primeira ficha</h3><p>Escolha os grupos musculares, exercícios, cargas e repetições.</p><Button renderIcon={Add} onClick={()=>edit()}>Criar ficha</Button></Tile>}
+          {data.templates.length?<div className="workout-grid today-cards">{data.templates.map(t=><WorkoutCard key={t.id} template={t} sessions={data.sessions} today={today} onStart={()=>start(t)} disabled={busy||!!active}/>)}</div>:<Tile className="empty-state"><List size={32}/><h3>Crie sua primeira ficha</h3><p>Escolha os grupos musculares, exercícios, cargas e repetições.</p><Button renderIcon={Add} onClick={()=>edit()}>Criar ficha</Button></Tile>}
+          </Column></Grid>
         </>}
         {page==='templates'&&<>
           <div className="page-heading heading-with-button"><div><h1>Minhas fichas</h1><p className="muted">{data.templates.length} {data.templates.length===1?'ficha':'fichas'}</p></div><Button size="md" renderIcon={Add} onClick={()=>edit()}>Nova ficha</Button></div>
-          {data.templates.length?data.templates.map(t=><WorkoutCard key={t.id} template={t} sessions={data.sessions} today={today} onEdit={()=>edit(t)} extra={<><Button kind="ghost" size="sm" renderIcon={Copy} onClick={()=>edit(t,true)}>Duplicar</Button><Button kind="danger--ghost" size="sm" renderIcon={TrashCan} disabled={busy} onClick={()=>{if(window.confirm('Arquivar esta ficha? Seus treinos anteriores serão mantidos.'))perform(async()=>{await api.remove(t.id);await load();});}}>Arquivar</Button></>}/>):<Tile className="empty-state"><h3>Nenhuma ficha cadastrada</h3><Button renderIcon={Add} onClick={()=>edit()}>Criar ficha</Button></Tile>}
+          {data.templates.length?<div className="workout-grid template-cards">{data.templates.map(t=><WorkoutCard key={t.id} template={t} sessions={data.sessions} today={today} onEdit={()=>edit(t)} extra={<><Button kind="ghost" size="sm" renderIcon={Copy} onClick={()=>edit(t,true)}>Duplicar</Button><Button kind="danger--ghost" size="sm" renderIcon={TrashCan} disabled={busy} onClick={()=>{if(window.confirm('Arquivar esta ficha? Seus treinos anteriores serão mantidos.'))perform(async()=>{await api.remove(t.id);await load();});}}>Arquivar</Button></>}/>)}</div>:<Tile className="empty-state"><h3>Nenhuma ficha cadastrada</h3><Button renderIcon={Add} onClick={()=>edit()}>Criar ficha</Button></Tile>}
         </>}
         {page==='editor'&&<DraftEditor key={editorKey} initial={initialDraft} templates={data.templates} editId={editId} busy={busy} onBack={()=>go('templates')} onSave={draft=>perform(async()=>{await api.save(draft,editId||undefined);await load();go('templates');})}/>}
         {page==='history'&&<History today={today} sessions={data.sessions} chosen={day} onChoose={setDay} onOpen={open}/>}
@@ -202,7 +215,7 @@ function App(){
         {page==='detail'&&detail&&<><div className="subnav"><IconButton label="Voltar ao histórico" onClick={()=>go('history')}><ArrowLeft/></IconButton><StatusLabel session={detail}/></div><div className="page-heading"><p className="eyebrow">{formatDay(detail.day)}</p><h1>{detail.name}</h1><p className="muted">{detail.checked.length} de {exerciseCount(detail.groups)} exercícios marcados</p></div><ExerciseList session={detail} interactive={false} busy={false}/></>}
       </>}
     </main>
-    {!activePage&&<nav className="bottom-nav" aria-label="Navegação principal">{NAV.map(({id,title,Icon})=><button className={page===id?'nav-selected':''} key={id} aria-current={page===id?'page':undefined} onClick={()=>{if(id==='history')setDay(today);go(id);}}><Icon size={24}/><span>{title}</span></button>)}</nav>}
+    {!activePage&&<Navigation page={page} onNavigate={navigate} className="bottom-nav"/>}
   </div></GlobalTheme>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);
