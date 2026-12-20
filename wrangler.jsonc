@@ -7,9 +7,11 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": [
+      "/api/*"
+    ]
   },
-  "workers_dev": true,
+  "workers_dev": false,
   "preview_urls": false,
   "d1_databases": [
     {
@@ -19,5 +21,13 @@
       "migrations_dir": "migrations"
     }
   ],
-  "observability": { "enabled": true }
+  "observability": {
+    "enabled": true
+  },
+  "routes": [
+    {
+      "pattern": "workout.marcelobiondo.com.br",
+      "custom_domain": true
+    }
+  ]
 }
