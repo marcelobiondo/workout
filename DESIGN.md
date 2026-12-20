@@ -3,10 +3,10 @@
 Base oficial: @carbon/react. Temas Gray 100 (padrão) e Gray 10. Não recriar tokens de cor e tipografia dos componentes: utilizar as variáveis CSS contextuais do Carbon e seus componentes React.
 
 ## Layout
-- Mobile-first, uma coluna; conteúdo centralizado até 800 px no desktop.
+- Mobile-first, uma coluna abaixo de 672 px. A partir de md (672 px), 8 colunas e fichas em duas colunas. A partir de lg (1056 px), grid Carbon de 16 colunas e conteúdo até 1440 px. Home: calendário 6 colunas / fichas 10; histórico: calendário e detalhe 8/8; fichas em 3 colunas. Em xlg (1312 px), cards da Home em duas colunas.
 - Espaço lateral padrão de 20 px; respeitar safe areas do iOS.
-- Navegação inferior: Hoje, Fichas, Histórico. Durante edição/detalhe/treino ativo há retorno claro e ação de conclusão dedicada.
-- Cabeçalhos de página 28–40 px, títulos de seção 20 px, carga em destaque junto ao check.
+- Navegação inferior fixa no mobile/tablet: Hoje, Fichas, Histórico. No desktop (lg+), os mesmos destinos ficam na top bar; durante edição/detalhe/treino ativo há retorno claro e ação de conclusão dedicada. Header e navegação usam superfícies opacas do tema Carbon e respeitam as safe areas.
+- Cabeçalhos de página 28–40 px, títulos de seção 20 px, carga em destaque junto ao check. No desktop, treino ativo tem lista à esquerda, progresso e conclusão à direita; editor agrupa exercícios em duas colunas.
 - Grids de calendário de 7 colunas, hoje à direita na Home, dias anteriores com círculos coloridos.
 - Cards com superfícies retangulares e linha lateral referente à cor da ficha. Sem bordas arredondadas decorativas.
 - Alvos de toque principais de no mínimo 44px. Ações de remoção e cancelamento pedem confirmação.
