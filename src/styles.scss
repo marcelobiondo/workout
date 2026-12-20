@@ -1,4 +1,23 @@
+@use '@carbon/react/scss/themes' as carbon-themes;
+@use '@carbon/react/scss/theme' as carbon-theme;
+@use '@carbon/react/scss/breakpoint' as carbon-breakpoint;
 @use '@carbon/react';
+
+// Explicitly emit the theme tokens so custom shell surfaces cannot resolve
+// to transparent when GlobalTheme changes the active theme.
+:root, html[data-theme=g100] {
+  @include carbon-theme.theme(carbon-themes.$g100);
+  --workout-shell-bg: var(--cds-background, #161616);
+  --workout-shell-surface: var(--cds-layer-01, #262626);
+  --workout-shell-border: var(--cds-border-subtle-00, #393939);
+}
+html[data-theme=g10] {
+  @include carbon-theme.theme(carbon-themes.$g10);
+  --workout-shell-bg: var(--cds-background, #f4f4f4);
+  --workout-shell-surface: var(--cds-layer-01, #ffffff);
+  --workout-shell-border: var(--cds-border-subtle-00, #e0e0e0);
+}
+
 
 * { box-sizing: border-box; }
 html { min-height:100%; background:#161616; color-scheme: dark; }
@@ -8,15 +27,22 @@ button, input, select { font:inherit; }
 button { cursor:pointer; }
 button:disabled { cursor:not-allowed; }
 :focus-visible { outline:2px solid var(--cds-focus,#78a9ff);outline-offset:2px; }
-.app-shell { min-height:100dvh; background:var(--cds-background);color:var(--cds-text-primary); }
-.app-header { position:sticky;z-index:10;top:0; min-height:64px;padding:calc(env(safe-area-inset-top,0px) + 8px) max(20px,calc((100vw - 760px)/2)) 8px; display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--cds-background);border-bottom:1px solid var(--cds-border-subtle); }
+.app-shell { min-height:100dvh; background:var(--workout-shell-bg);color:var(--cds-text-primary); isolation:isolate; }
+.app-header { position:sticky;z-index:20;top:0; padding-top:env(safe-area-inset-top,0px);background-color:var(--workout-shell-surface,#262626);border-bottom:1px solid var(--workout-shell-border,#393939); }
+.header-inner {width:100%;max-width:1440px;margin:0 auto;min-height:64px;padding:8px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px;}
+.desktop-nav {display:none;}
 .wordmark { background:transparent; border:0; color:var(--cds-text-primary); font-size:24px;font-weight:700;letter-spacing:-1.3px;display:flex;align-items:center;gap:0; }
 .brand-period { color:var(--cds-link-primary); }
 .brand-mark { width:28px;height:23px;margin-right:9px;display:flex;align-items:center;gap:3px;transform:skew(-12deg); }
 .brand-mark span { width:6px; height:22px; background:var(--cds-link-primary); }
 .brand-mark span:nth-child(2) { height:15px; }
 .brand-mark span:nth-child(3) { height:9px; }
-.main-content { max-width:800px;margin:0 auto;padding:24px 20px calc(96px + env(safe-area-inset-bottom,0px)); }
+.main-content { max-width:800px;margin:0 auto;padding:24px 20px calc(96px + env(safe-area-inset-bottom,0px));min-width:0; }
+.main-content.without-bottom-nav {padding-bottom:calc(24px + env(safe-area-inset-bottom,0px));}
+.workspace-grid.cds--css-grid {padding:0;max-width:none;margin:0;column-gap:1rem;row-gap:0;}
+.workspace-column {min-width:0;}
+.workout-grid,.editor-exercises {display:grid;grid-template-columns:minmax(0,1fr);}
+.workout-grid .workout-card {min-width:0;}
 .page-heading { margin-bottom:24px; }
 .page-heading h1 { font-size:clamp(28px,6vw,40px);font-weight:500;letter-spacing:-.85px;line-height:1.13; }
 .page-heading p { margin:8px 0 0; }
@@ -62,9 +88,9 @@ button:disabled { cursor:not-allowed; }
 .status {display:inline-flex;font-size:11px;letter-spacing:.1px;line-height:1.2;padding:5px 8px;background:var(--cds-layer-02);color:var(--cds-text-secondary);white-space:nowrap;}
 .status.active {color:var(--cds-link-primary);}
 .status.completed {color:var(--cds-support-success);}
-.bottom-nav { position:fixed; bottom:0; left:0;right:0;z-index:10;display:grid;grid-template-columns:repeat(3,1fr);padding:0 max(0px,calc((100vw - 760px)/2)) env(safe-area-inset-bottom,0px);border-top:1px solid var(--cds-border-subtle);background:var(--cds-background); }
+.bottom-nav { position:fixed; bottom:0; left:0;right:0;z-index:20;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:0 max(0px,calc((100vw - 760px)/2)) env(safe-area-inset-bottom,0px);border-top:1px solid var(--workout-shell-border,#393939);background-color:var(--workout-shell-surface,#262626); }
 .bottom-nav button {display:flex;align-items:center;justify-content:center;flex-direction:column;gap:6px;height:68px;color:var(--cds-text-secondary);background:none;border:0;border-top:3px solid transparent;font-size:12px;}
-.bottom-nav button.nav-selected { color:var(--cds-link-primary);border-top-color:var(--cds-border-interactive);font-weight:600;background:var(--cds-layer-01); }
+.app-nav button.nav-selected { color:var(--cds-link-primary);border-color:var(--cds-border-interactive);font-weight:600;background:var(--cds-layer-02); }
 .bottom-nav button:hover { background:var(--cds-layer-hover); }
 .subnav {display:flex;justify-content:space-between;align-items:center;margin:-8px 0 12px;}
 .subnav .icon-button {margin-left:-10px;}
@@ -88,7 +114,7 @@ button:disabled { cursor:not-allowed; }
 .read-check.complete {color:var(--cds-support-success);}
 .unchecked-circle {width:15px;height:15px;border:1px solid var(--cds-border-strong);border-radius:50%;}
 .wide-button.cds--btn {max-width:none;width:100%;justify-content:space-between;margin-top:16px;}
-.finish-actions {position:sticky;bottom:0;display:flex;flex-direction:column;align-items:center;background:var(--cds-background);padding:8px 0 calc(10px + env(safe-area-inset-bottom,0px));z-index:2;}
+.finish-actions {position:sticky;bottom:0;display:flex;flex-direction:column;align-items:center;background-color:var(--workout-shell-bg,#161616);padding:8px 0 calc(10px + env(safe-area-inset-bottom,0px));z-index:2;}
 .finish-actions .wide-button {margin:0;}
 .heading-with-button {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;}
 .month {background:var(--cds-layer-01);border:1px solid var(--cds-border-subtle);padding:12px;}
@@ -132,10 +158,53 @@ button:disabled { cursor:not-allowed; }
 .add-group .cds--form-item {flex:1;min-width:0;}
 .message {margin-bottom:16px;}
 .loading-state {display:grid;place-items:center;min-height:50vh;}
-@media(min-width:700px) {
-  .main-content {padding:36px 20px 110px;}
+// Carbon's md (8 columns) and lg (16 columns) breakpoints.
+@include carbon-breakpoint.breakpoint(md) {
+  .main-content {padding:32px 32px 110px;}
+  .header-inner {padding-inline:32px;}
+  .day-tile {min-height:100px;}
+  .month-day {aspect-ratio:auto;height:56px;}
+  .workout-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;}
+  .workout-grid .workout-card {margin-bottom:0;display:flex;flex-direction:column;}
+  .workout-grid .card-main {flex:1;}
+  .workout-grid .card-actions {margin-top:auto;}
+}
+@include carbon-breakpoint.breakpoint(lg) {
+  .header-inner {min-height:64px;padding:0 32px;justify-content:flex-start;gap:32px;}
+  .header-inner > .icon-button {margin-left:auto;}
+  .desktop-nav {display:flex;align-self:stretch;}
+  .desktop-nav button {display:flex;align-items:center;gap:8px;padding:0 20px;min-height:64px;border:0;border-bottom:3px solid transparent;border-top:3px solid transparent;background:none;color:var(--cds-text-secondary);font-size:14px;}
+  .desktop-nav button svg {width:20px;height:20px;}
+  .desktop-nav button:hover {background:var(--cds-layer-hover);}
+  .desktop-nav button.nav-selected {border-top-color:transparent;border-bottom-color:var(--cds-border-interactive);}
+  .bottom-nav {display:none;}
+  .main-content,.main-content.without-bottom-nav {max-width:1440px;padding:40px 32px 48px;}
+  .page-heading h1 {font-size:40px;}
+  .workspace-grid.cds--css-grid {column-gap:32px;row-gap:24px;}
+  .today-workouts > .section-heading,.history-detail > .section-heading {margin-top:0;}
+  .today-overview .week-grid {gap:4px;}
+  .today-overview .last-session {margin-bottom:0;}
+  .today-overview .resume-tile {margin-bottom:0;}
+  .template-cards {grid-template-columns:repeat(3,minmax(0,1fr));}
+  .today-cards {grid-template-columns:minmax(0,1fr);}
+  .month {padding:16px;}
+  .month-day {height:64px;}
+  .history-detail {padding-top:0;}
+  .active-layout {display:grid;grid-template-columns:minmax(0,2fr) minmax(280px,1fr);grid-template-areas:"exercises progress" "exercises actions";grid-template-rows:auto 1fr;gap:16px 32px;align-items:start;}
+  .active-exercises {grid-area:exercises;min-width:0;}
+  .active-exercises .exercise-group:first-child > .section-heading {margin-top:0;}
+  .progress-tile {grid-area:progress;}
+  .finish-actions {grid-area:actions;align-self:start;position:static;padding:0;}
+  .page-editor {max-width:1120px!important;}
+  .page-editor .editor-exercises {grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px;}
+  .page-editor #workout-name {max-width:640px;}
+  .page-editor .add-group {max-width:640px;}
+  .page-editor form > .wide-button {max-width:320px;display:flex;margin-left:auto;}
+  .page-detail .exercise-group {max-width:920px;}
+}
+@include carbon-breakpoint.breakpoint(xlg) {
+  .today-cards {grid-template-columns:repeat(2,minmax(0,1fr));}
   .day-tile {min-height:108px;}
-  .month-day {aspect-ratio:auto;height:64px;}
 }
 @media(max-width:360px) {
   .main-content {padding-left:12px;padding-right:12px;}
