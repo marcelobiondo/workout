@@ -169,6 +169,7 @@ function App(){
   useEffect(()=>{localStorage.setItem('workout-theme',theme);document.documentElement.dataset.theme=theme;document.querySelector('meta[name=theme-color]')?.setAttribute('content',theme==='g100'?'#161616':'#f4f4f4');},[theme]);
   const load=async()=>{const result=await api.load();setData(result);setLocalToday(result.today);return result;};
   const retry=()=>{setInitialLoading(true);setError('');load().catch(e=>setError(e.message)).finally(()=>setInitialLoading(false));};
+  useEffect(()=>{const restore=(event:PageTransitionEvent)=>{if(event.persisted)window.location.reload();};window.addEventListener('pageshow',restore);return()=>window.removeEventListener('pageshow',restore);},[]);
   useEffect(()=>{retry();const tick=()=>setLocalToday(dateKey());const timer=window.setInterval(tick,30000);document.addEventListener('visibilitychange',tick);return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',tick);};},[]);
   const today=localToday;
   const perform=async(fn:()=>Promise<void>)=>{if(busy)return;setBusy(true);setError('');try{await fn();}catch(err){setError((err as Error).message);}finally{setBusy(false);}};
@@ -193,7 +194,7 @@ function App(){
       {error&&<div className="message"><InlineNotification kind="error" title={error} lowContrast onCloseButtonClick={()=>setError('')}/></div>}
       {initialLoading?<div className="loading-state"><Loading withOverlay={false} description="Carregando treinos"/></div>:!data?<Tile className="empty-state"><h2>Não foi possível carregar o Workout</h2><p>Verifique a autenticação e sua conexão.</p><Button onClick={retry}>Tentar novamente</Button></Tile>:<>
         {page==='today'&&<>
-          <div className="page-heading today-heading"><p className="eyebrow">{formatDay(today,{weekday:'long',day:'numeric',month:'long'})}</p><h1>Bora treinar, Marcelo!</h1></div>
+          <div className="page-heading today-heading"><p className="eyebrow">{formatDay(today,{weekday:'long',day:'numeric',month:'long'})}</p><h1>Bora treinar{data.user?.displayName ? ", "+data.user.displayName : ""}!</h1>{data.user&&<p className="muted account-line">{data.user.email} · <button type="button" className="text-action" onClick={()=>{if(window.confirm('Sair do Workout?')){setData(null);window.location.assign('/cdn-cgi/access/logout');}}}>Sair</button></p>}</div>
           <Grid fullWidth className="workspace-grid today-grid">
           <Column sm={4} md={8} lg={6} className="workspace-column today-overview">
           <WeekStrip today={today} sessions={data.sessions} onDay={chooseDay}/>
