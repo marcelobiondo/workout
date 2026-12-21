@@ -5,8 +5,9 @@ Base oficial: @carbon/react. Temas Gray 100 (padrão) e Gray 10. Não recriar to
 ## Layout
 - Mobile-first, uma coluna abaixo de 672 px. A partir de md (672 px), 8 colunas e fichas em duas colunas. A partir de lg (1056 px), grid Carbon de 16 colunas e conteúdo até 1440 px. Home: calendário 6 colunas / fichas 10; histórico: calendário e detalhe 8/8; fichas em 3 colunas. Em xlg (1312 px), cards da Home em duas colunas.
 - Espaço lateral padrão de 20 px; respeitar safe areas do iOS.
-- Navegação inferior fixa no mobile/tablet: Hoje, Fichas, Histórico. No desktop (lg+), os mesmos destinos ficam na top bar; durante edição/detalhe/treino ativo há retorno claro e ação de conclusão dedicada. Header e navegação usam superfícies opacas do tema Carbon e respeitam as safe areas; apenas no topo de Hoje o header fica transparente sobre a capa.
+- Navegação inferior fixa no mobile/tablet: Hoje, Fichas, Histórico. No desktop (lg+), os mesmos destinos ficam na top bar; durante edição/detalhe/treino ativo há retorno claro e ação de conclusão dedicada. Header e navegação usam superfícies opacas do tema Carbon e respeitam as safe areas; apenas no topo de Hoje e do treino ativo o header fica transparente sobre a capa.
 - Hoje: hero fotográfico de largura total, saudação junto à base com degradê para o fundo do tema, e controles para trocar ou restaurar a foto. Os controles sobre a foto têm contraste próprio; ao rolar, o header volta à superfície opaca.
+- Treino ativo: hero com capa da ficha, título, grupos, voltar e status; a topbar volta à superfície opaca durante scroll. Cinco fotos padrão distribuídas por UUID de ficha, com opção de personalização no editor.
 - Cabeçalhos de página 28–40 px, títulos de seção 20 px, carga em destaque junto ao check. No desktop, treino ativo tem lista à esquerda, progresso e conclusão à direita; editor agrupa exercícios em duas colunas.
 - Grids de calendário de 7 colunas, hoje à direita na Home, dias anteriores com círculos coloridos.
 - Cards com superfícies retangulares e linha lateral referente à cor da ficha. Sem bordas arredondadas decorativas.

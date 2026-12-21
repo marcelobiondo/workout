@@ -2,8 +2,8 @@ import {useEffect,useRef,useState,type CSSProperties,type FormEvent,type ReactNo
 import {createRoot} from 'react-dom/client';
 import {Button,Checkbox,Column,GlobalTheme,Grid,InlineNotification,Loading,Select,SelectItem,TextInput,Tile} from '@carbon/react';
 import {Add,ArrowLeft,ArrowRight,Calendar,Checkmark,ChevronLeft,ChevronRight,Edit,Home,Image as ImageIcon,List, Moon,Sun,TrashCan,Copy,ArrowUp,ArrowDown} from '@carbon/react/icons';
-import {api,uploadPhoto,uploadCover} from './client.ts';
-import {addDays,CATALOG,COLORS,dateKey,dayDiff,exerciseCount,formatDay,labelDays,MUSCLES,newExercise,uid,weightLabel,type Bootstrap,type Draft,type Exercise,type Group,type Session,type Template} from './model.ts';
+import {api,uploadPhoto,uploadCover,prepareWorkoutCover} from './client.ts';
+import {addDays,CATALOG,COLORS,dateKey,dayDiff,defaultWorkoutCover,exerciseCount,formatDay,labelDays,MUSCLES,newExercise,uid,weightLabel,type Bootstrap,type Draft,type Exercise,type Group,type Session,type Template} from './model.ts';
 import './styles.scss';
 
 type Page='today'|'templates'|'history'|'active'|'editor'|'detail';
@@ -12,7 +12,7 @@ const compactDay=(day:string)=>formatDay(day,{weekday:'short'}).replace('.','').
 const groupsLabel=(groups:Group[])=>groups.map(g=>g.name).join(' · ');
 const lastCompleted=(sessions:Session[],id?:string)=>sessions.find(s=>s.status==='completed'&&(!id||s.templateId===id));
 const colorName=(i:number)=>['Azul','Verde','Roxo','Laranja','Rosa','Turquesa','Amarelo'][i];
-const emptyDraft=(index:number):Draft=>({name:'',color:COLORS[index%COLORS.length],groups:[]});
+const emptyDraft=(index:number):Draft=>({newId:uid(),name:'',color:COLORS[index%COLORS.length],groups:[]});
 
 function Photo({exercise}:{exercise:Exercise}){
   const [broken,setBroken]=useState(false);
@@ -100,13 +100,11 @@ function History({today,sessions,chosen,onChoose,onOpen}:{today:string;sessions:
 }
 function ExerciseList({session,interactive,busy,onCheck}:{session:Session;interactive:boolean;busy:boolean;onCheck?:(ex:Exercise,val:boolean)=>void}){
   return <>{session.groups.map(group=><section className="exercise-group" key={group.id}><SectionHeading>{group.name}<span className="count-label"> {group.exercises.length}</span></SectionHeading>
-    {group.exercises.map(ex=>{const checked=session.checked.includes(ex.id);return <Tile key={ex.id} className={'exercise-row '+(checked?'is-done':'')}><Photo exercise={ex}/><div className="exercise-info"><strong>{ex.name}</strong><span className="muted">{ex.sets} {ex.sets===1?'série':'séries'} · {ex.reps} reps</span></div><div className="exercise-target"><strong>{weightLabel(ex.weight)}</strong>{interactive?<Checkbox id={'check-'+ex.id} labelText={'Concluir '+ex.name} hideLabel checked={checked} disabled={busy} onChange={(_,data)=>onCheck?.(ex,data.checked)}/>:<span title={checked?'Marcado como realizado':'Não marcado'} className={'read-check '+(checked?'complete':'')}>{checked?<Checkmark size={20}/>:<span className="unchecked-circle"/>}</span>}</div></Tile>;})}</section>)}</>;
+    {group.exercises.map(ex=>{const checked=session.checked.includes(ex.id);return <Tile key={ex.id} className={'exercise-row '+(checked?'is-done':'')}><Photo exercise={ex}/><div className="exercise-info"><strong>{ex.name}</strong>{group.name==='Cardio'?<span className="muted">Duração</span>:<span className="muted">{ex.sets} {ex.sets===1?'série':'séries'} · {ex.reps} reps</span>}</div><div className="exercise-target"><strong>{group.name==='Cardio'?`${ex.durationMinutes??0} min`:weightLabel(ex.weight)}</strong>{interactive?<Checkbox id={'check-'+ex.id} labelText={'Concluir '+ex.name} hideLabel checked={checked} disabled={busy} onChange={(_,data)=>onCheck?.(ex,data.checked)}/>:<span title={checked?'Marcado como realizado':'Não marcado'} className={'read-check '+(checked?'complete':'')}>{checked?<Checkmark size={20}/>:<span className="unchecked-circle"/>}</span>}</div></Tile>;})}</section>)}</>;
 }
-function Active({session,busy,onCheck,onFinish,onCancel,back}:{session:Session;busy:boolean;onCheck:(ex:Exercise,val:boolean)=>void;onFinish:()=>void;onCancel:()=>void;back:()=>void}){
+function Active({session,busy,onCheck,onFinish,onCancel}:{session:Session;busy:boolean;onCheck:(ex:Exercise,val:boolean)=>void;onFinish:()=>void;onCancel:()=>void}){
   const total=exerciseCount(session.groups),done=session.checked.length,percent=total?100*done/total:0;
   return <>
-    <div className="subnav"><IconButton label="Voltar" onClick={back}><ArrowLeft/></IconButton><StatusLabel session={session}/></div>
-    <div className="page-heading"><h1>{session.name}</h1><p className="muted">{groupsLabel(session.groups)}</p></div>
     <div className="active-layout">
     <Tile className="progress-tile"><div className="progress-heading"><span>Exercícios realizados</span><strong>{done}/{total}</strong></div><div className="progress-track" role="progressbar" aria-label="Exercícios realizados" aria-valuenow={done} aria-valuemax={total} aria-valuemin={0}><span style={{width:percent+'%'}}/></div></Tile>
     <div className="active-exercises"><ExerciseList session={session} interactive busy={busy} onCheck={onCheck}/></div>
@@ -114,36 +112,66 @@ function Active({session,busy,onCheck,onFinish,onCancel,back}:{session:Session;b
     </div>
   </>;
 }
-function DraftEditor({initial,templates,editId,busy,onSave,onBack}:{initial:Draft;templates:Template[];editId:string|null;busy:boolean;onSave:(d:Draft)=>void;onBack:()=>void}){
+type EditorCover={id:string;version:string}|null;
+const templateCoverUrl=(id:string,version:string)=>'/api/templates/'+id+'/cover?v='+encodeURIComponent(version);
+function WorkoutCoverImage({src,fallback,className}:{src:string;fallback:string;className:string}){
+  return <img key={src} className={className} src={src} alt="" onError={e=>{if(!e.currentTarget.src.endsWith(fallback))e.currentTarget.src=fallback;}}/>;
+}
+function WorkoutHero({session,back}:{session:Session;back:()=>void}){
+  const fallback=defaultWorkoutCover(session.templateId);
+  return <section className="today-hero workout-hero" aria-label="Treino em andamento">
+    <WorkoutCoverImage className="hero-photo" src={session.coverVersion?templateCoverUrl(session.templateId,session.coverVersion):fallback} fallback={fallback}/>
+    <div className="hero-inner">
+      <div className="workout-hero-controls"><IconButton label="Voltar" onClick={back}><ArrowLeft size={22}/></IconButton><StatusLabel session={session}/></div>
+      <div className="page-heading today-heading"><h1>{session.name}</h1><p className="muted">{groupsLabel(session.groups)}</p></div>
+    </div>
+  </section>;
+}
+function DraftEditor({initial,initialCover,templates,editId,busy,onSave,onBack}:{initial:Draft;initialCover:EditorCover;templates:Template[];editId:string|null;busy:boolean;onSave:(d:Draft)=>void;onBack:()=>void}){
   const [draft,setDraft]=useState<Draft>(()=>structuredClone(initial));
   const [groupChoice,setGroupChoice]=useState('');
   const [picking,setPicking]=useState<string|null>(null);
   const [error,setError]=useState('');
   const [upload,setUpload]=useState<string|null>(null);
+  const coverInput=useRef<HTMLInputElement>(null);
+  const fallback=defaultWorkoutCover(editId??draft.newId??'');
+  const customCover=typeof draft.coverChange==='string'||(draft.coverChange===undefined&&!!initialCover);
+  const coverSrc=typeof draft.coverChange==='string'?'data:image/jpeg;base64,'+draft.coverChange:customCover&&initialCover?templateCoverUrl(initialCover.id,initialCover.version):fallback;
   const dirty=JSON.stringify(draft)!==JSON.stringify(initial);
   const patchGroup=(id:string,fn:(g:Group)=>Group)=>setDraft(d=>({...d,groups:d.groups.map(g=>g.id===id?fn(g):g)}));
   const patchExercise=(gid:string,eid:string,patch:Partial<Exercise>)=>patchGroup(gid,g=>({...g,exercises:g.exercises.map(e=>e.id===eid?{...e,...patch}:e)}));
   const move=<T,>(items:T[],i:number,delta:number)=>{const result=[...items],j=i+delta;if(j<0||j>=result.length)return result;[result[i],result[j]]=[result[j],result[i]];return result;};
   const addExercise=(gid:string,name:string)=> {
     const saved=templates.flatMap(t=>t.groups.flatMap(g=>g.exercises)).find(e=>e.name.toLowerCase()===name.toLowerCase());
-    patchGroup(gid,g=>({...g,exercises:[...g.exercises,{...newExercise(name),...(saved?.photoId?{photoId:saved.photoId}:{})}]}));setPicking(null);
+    patchGroup(gid,g=>({...g,exercises:[...g.exercises,{...newExercise(name,g.name),...(saved?.photoId?{photoId:saved.photoId}:{})}]}));setPicking(null);
   };
-  const save=(e:FormEvent)=>{e.preventDefault();setError('');if(!draft.name.trim()||!draft.groups.length||draft.groups.some(g=>!g.exercises.length||g.exercises.some(e=>!e.name.trim()||!e.reps.trim()||!Number.isInteger(e.sets)||e.sets<1))){setError('Informe o nome, adicione exercícios a todos os grupos e preencha séries e repetições.');return;}onSave(draft);};
+  const save=(e:FormEvent)=>{e.preventDefault();setError('');if(!draft.name.trim()||!draft.groups.length||draft.groups.some(g=>!g.exercises.length||g.exercises.some(e=>!e.name.trim()||(g.name==='Cardio'?(!Number.isInteger(e.durationMinutes)||(e.durationMinutes??0)<1||(e.durationMinutes??0)>1440):(!e.reps.trim()||!Number.isInteger(e.sets)||e.sets<1))))){setError('Informe o nome, adicione exercícios a todos os grupos e preencha séries e repetições ou a duração do cardio.');return;}onSave(draft);};
   return <form onSubmit={save}>
     <div className="subnav"><IconButton label="Voltar" onClick={()=>{if(!dirty||window.confirm('Descartar alterações não salvas?'))onBack();}}><ArrowLeft/></IconButton></div>
     <div className="page-heading"><h1>{editId?'Editar ficha':'Nova ficha'}</h1><p className="muted">Monte seu treino do seu jeito.</p></div>
     {error&&<InlineNotification kind="error" title={error} lowContrast onCloseButtonClick={()=>setError('')}/>}
     <TextInput id="workout-name" labelText="Nome da ficha" placeholder="Ex.: Treino A" maxLength={80} required value={draft.name} onChange={e=>setDraft(d=>({...d,name:e.target.value}))}/>
+    <div className="editor-cover">
+      <span className="field-label">Foto de capa</span>
+      <div className="editor-cover-preview">
+        <WorkoutCoverImage src={coverSrc} fallback={fallback} className="editor-cover-image"/>
+        <div className="editor-cover-actions">
+          <input ref={coverInput} type="file" accept="image/*" hidden onChange={async e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';if(!file)return;setUpload('cover');setError('');try{const encoded=await prepareWorkoutCover(file);setDraft(d=>({...d,coverChange:encoded}));}catch(err){setError((err as Error).message);}finally{setUpload(null);}}}/>
+          {customCover&&<button type="button" className="hero-photo-button" disabled={busy||!!upload} onClick={()=>setDraft(d=>({...d,coverChange:null}))}>Restaurar padrão</button>}
+          <button type="button" className="hero-photo-button" disabled={busy||!!upload} onClick={()=>coverInput.current?.click()}><ImageIcon size={18}/>{upload==='cover'?'Processando…':customCover?'Trocar foto':'Adicionar foto'}</button>
+        </div>
+      </div>
+    </div>
     <div className="color-picker"><span className="field-label">Cor no calendário</span><div className="swatches">{COLORS.map((color,i)=><button type="button" key={color} aria-label={colorName(i)} aria-pressed={draft.color===color} className={'swatch '+(draft.color===color?'selected':'')} style={{background:color}} onClick={()=>setDraft(d=>({...d,color}))}>{draft.color===color&&<Checkmark size={18}/>}</button>)}</div></div>
     {draft.groups.map((group,gi)=><section key={group.id} className="editor-group">
       <SectionHeading action={<div className="inline-controls"><IconButton label={'Mover '+group.name+' para cima'} onClick={()=>setDraft(d=>({...d,groups:move(d.groups,gi,-1)}))} disabled={gi===0}><ArrowUp/></IconButton><IconButton label={'Mover '+group.name+' para baixo'} onClick={()=>setDraft(d=>({...d,groups:move(d.groups,gi,1)}))} disabled={gi===draft.groups.length-1}><ArrowDown/></IconButton><IconButton label={'Remover '+group.name} onClick={()=>{if(!group.exercises.length||window.confirm('Remover este grupo e seus exercícios da ficha?'))setDraft(d=>({...d,groups:d.groups.filter(g=>g.id!==group.id)}));}}><TrashCan/></IconButton></div>}>{group.name}</SectionHeading>
       <div className="editor-exercises">{group.exercises.map((ex,ei)=><Tile className="editor-exercise" key={ex.id}>
         <div className="editor-exercise-top"><Photo exercise={ex}/><TextInput id={'exercise-'+ex.id} labelText="Exercício" maxLength={100} required value={ex.name} placeholder="Nome do exercício" onChange={e=>patchExercise(group.id,ex.id,{name:e.target.value})}/><IconButton label={'Remover '+(ex.name||'exercício')} onClick={()=>patchGroup(group.id,g=>({...g,exercises:g.exercises.filter(x=>x.id!==ex.id)}))}><TrashCan/></IconButton></div>
-        <div className="editor-fields">
+        {group.name==='Cardio'?<div className="editor-fields cardio-fields"><TextInput id={'duration-'+ex.id} labelText="Duração (min)" type="number" inputMode="numeric" min="1" max="1440" step="1" required value={ex.durationMinutes||''} placeholder="Ex.: 20" onChange={e=>patchExercise(group.id,ex.id,{durationMinutes:Number(e.target.value)})}/></div>:<div className="editor-fields">
           <TextInput id={'weight-'+ex.id} labelText="Carga (kg)" type="number" min="0" max="10000" step="0.25" placeholder="Sem carga" value={ex.weight??''} onChange={e=>patchExercise(group.id,ex.id,{weight:e.target.value===''?null:Number(e.target.value)})}/>
           <TextInput id={'sets-'+ex.id} labelText="Séries" type="number" min="1" max="100" required value={ex.sets||''} onChange={e=>patchExercise(group.id,ex.id,{sets:Number(e.target.value)})}/>
           <TextInput id={'reps-'+ex.id} labelText="Repetições" maxLength={24} placeholder="Ex.: 12 ou 8–12" required value={ex.reps} onChange={e=>patchExercise(group.id,ex.id,{reps:e.target.value})}/>
-        </div>
+        </div>}
         <div className="editor-tools"><label className="upload-label"><ImageIcon size={17}/>{upload===ex.id?'Enviando…':ex.photoId?'Trocar imagem':'Adicionar imagem'}<input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" disabled={!!upload||busy} onChange={async e=>{const file=e.target.files?.[0];if(!file)return;setUpload(ex.id);setError('');try{patchExercise(group.id,ex.id,{photoId:await uploadPhoto(file)});}catch(err){setError((err as Error).message);}finally{setUpload(null);}}}/></label>
           {ex.photoId&&<button type="button" className="text-action" onClick={()=>patchExercise(group.id,ex.id,{photoId:undefined})}>Remover imagem</button>}
           <div className="inline-controls"><IconButton label="Mover exercício para cima" disabled={ei===0} onClick={()=>patchGroup(group.id,g=>({...g,exercises:move(g.exercises,ei,-1)}))}><ArrowUp/></IconButton><IconButton label="Mover exercício para baixo" disabled={ei===group.exercises.length-1} onClick={()=>patchGroup(group.id,g=>({...g,exercises:move(g.exercises,ei,1)}))}><ArrowDown/></IconButton></div>
@@ -152,7 +180,7 @@ function DraftEditor({initial,templates,editId,busy,onSave,onBack}:{initial:Draf
       {picking===group.id?<div className="picker"><Select id={'catalog-'+group.id} labelText="Escolha um exercício" value="" onChange={e=>{if(e.target.value)addExercise(group.id,e.target.value==='__custom'?'':e.target.value);}}><SelectItem value="" text="Selecione"/>{[...new Set([...(CATALOG[group.name]||[]),...templates.flatMap(t=>t.groups.filter(g=>g.name===group.name).flatMap(g=>g.exercises.map(e=>e.name)))])].map(name=><SelectItem key={name} value={name} text={name}/>)}<SelectItem value="__custom" text="+ Outro exercício"/></Select><Button type="button" kind="ghost" size="sm" onClick={()=>setPicking(null)}>Cancelar</Button></div>:<Button type="button" kind="ghost" size="sm" renderIcon={Add} onClick={()=>setPicking(group.id)}>Adicionar exercício</Button>}
     </section>)}
     <div className="add-group">
-      <Select id="add-group" labelText="Grupo muscular" value={groupChoice} onChange={e=>setGroupChoice(e.target.value)}><SelectItem value="" text="Selecione um grupo"/>{MUSCLES.filter(g=>!draft.groups.some(x=>x.name===g)).map(g=><SelectItem key={g} value={g} text={g}/>)}</Select>
+      <Select id="add-group" labelText="Grupo de exercícios" value={groupChoice} onChange={e=>setGroupChoice(e.target.value)}><SelectItem value="" text="Selecione um grupo"/>{MUSCLES.filter(g=>!draft.groups.some(x=>x.name===g)).map(g=><SelectItem key={g} value={g} text={g}/>)}</Select>
       <Button type="button" kind="tertiary" renderIcon={Add} disabled={!groupChoice} onClick={()=>{setDraft(d=>({...d,groups:[...d.groups,{id:uid(),name:groupChoice,exercises:[]}]}));setGroupChoice('');}}>Adicionar</Button>
     </div>
     <Button className="wide-button" type="submit" renderIcon={Checkmark} disabled={busy||!!upload}>{busy?'Salvando…':'Salvar ficha'}</Button>
@@ -207,6 +235,7 @@ function App(){
   const [day,setDay]=useState(dateKey()),[detailId,setDetailId]=useState<string|null>(null);
   const [editId,setEditId]=useState<string|null>(null),[initialDraft,setInitialDraft]=useState<Draft>(emptyDraft(0));
   const [editorKey,setEditorKey]=useState(0);
+  const [initialCover,setInitialCover]=useState<EditorCover>(null);
   const [localToday,setLocalToday]=useState(dateKey());
   useEffect(()=>{localStorage.setItem('workout-theme',theme);document.documentElement.dataset.theme=theme;},[theme]);
   const load=async()=>{const result=await api.load();setData(result);setLocalToday(result.today);return result;};
@@ -214,14 +243,20 @@ function App(){
   useEffect(()=>{const restore=(event:PageTransitionEvent)=>{if(event.persisted)window.location.reload();};window.addEventListener('pageshow',restore);return()=>window.removeEventListener('pageshow',restore);},[]);
   useEffect(()=>{retry();const tick=()=>setLocalToday(dateKey());const timer=window.setInterval(tick,30000);document.addEventListener('visibilitychange',tick);return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',tick);};},[]);
   const today=localToday;
-  const showHero=page==='today'&&!!data&&!initialLoading;
+  const showTodayHero=page==='today'&&!!data&&!initialLoading;
+  const showWorkoutHero=page==='active'&&!!data?.active&&!initialLoading;
+  const showHero=showTodayHero||showWorkoutHero;
   const overHero=showHero&&atTop;
   useEffect(()=>{
     document.querySelector('meta[name=theme-color]')?.setAttribute('content',overHero||theme==='g100'?'#161616':'#f4f4f4');
   },[theme,overHero]);
   const perform=async(fn:()=>Promise<void>)=>{if(busy)return;setBusy(true);setError('');try{await fn();}catch(err){setError((err as Error).message);}finally{setBusy(false);}};
   const go=(next:Page)=>{setError('');setPage(next);window.scrollTo({top:0,behavior:'auto'});setAtTop(window.scrollY<=2);};
-  const edit=(template?:Template,copy=false)=>{setInitialDraft(template?{name:copy?template.name+' (cópia)':template.name,color:template.color,groups:structuredClone(template.groups)}:emptyDraft(data?.templates.length||0));setEditId(copy?null:template?.id||null);setEditorKey(k=>k+1);go('editor');};
+  const edit=(template?:Template,copy=false)=>{
+    setInitialDraft(template?{name:copy?template.name+' (cópia)':template.name,color:template.color,groups:structuredClone(template.groups),...(copy?{newId:uid(),...(template.coverVersion?{copyCoverFrom:template.id}:{})}:{})}:emptyDraft(data?.templates.length||0));
+    setInitialCover(template?.coverVersion?{id:template.id,version:template.coverVersion}:null);
+    setEditId(copy?null:template?.id||null);setEditorKey(k=>k+1);go('editor');
+  };
   const open=(session:Session)=>{if(session.status==='active'){go('active');}else{setDetailId(session.id);go('detail');}};
   const chooseDay=(d:string)=>{setDay(d);go('history');};
   const start=(template:Template)=>perform(async()=>{if(data?.active){go('active');return;}const active=await api.start(template.id);setData(d=>d?{...d,active,sessions:[active,...d.sessions]}:d);go('active');});
@@ -237,9 +272,10 @@ function App(){
   const header=<header className={'app-header'+(overHero?' header-over-hero':'')}><div className="header-inner"><button className="wordmark" onClick={()=>{if(page!=='editor'||window.confirm('Sair da edição?'))go('today');}} aria-label="Workout, início"><span className="brand-mark"><span/><span/><span/></span>workout<span className="brand-period">.</span></button>{!activePage&&<Navigation page={page} onNavigate={navigate} className="desktop-nav"/>}<IconButton label={theme==='g100'?'Ativar modo claro':'Ativar modo escuro'} onClick={()=>setTheme(t=>t==='g100'?'g10':'g100')}>{theme==='g100'?<Sun size={22}/>:<Moon size={22}/>}</IconButton></div></header>;
   return <GlobalTheme theme={theme}><div className="app-shell">
     {header}
-    <main className={'main-content page-'+page+(activePage?' without-bottom-nav':'')+(showHero?' today-with-hero':'')} aria-busy={busy||initialLoading}>
-      {showHero&&data&&<TodayHero key={data.user?.email} today={today} user={data.user} version={data.coverVersion??null} onVersion={version=>setData(d=>d?{...d,coverVersion:version}:d)} onLogout={()=>{if(window.confirm('Sair do Workout?')){setData(null);window.location.assign('/cdn-cgi/access/logout');}}}/>}
-      <div className={showHero?'main-content today-body':undefined}>
+    <main className={'main-content page-'+page+(activePage?' without-bottom-nav':'')+(showTodayHero?' today-with-hero':showWorkoutHero?' active-with-hero':'')} aria-busy={busy||initialLoading}>
+      {showTodayHero&&data&&<TodayHero key={data.user?.email} today={today} user={data.user} version={data.coverVersion??null} onVersion={version=>setData(d=>d?{...d,coverVersion:version}:d)} onLogout={()=>{if(window.confirm('Sair do Workout?')){setData(null);window.location.assign('/cdn-cgi/access/logout');}}}/>}
+      {showWorkoutHero&&active&&<WorkoutHero session={active} back={()=>go('today')}/>}
+      <div className={showTodayHero?'main-content today-body':showWorkoutHero?'main-content without-bottom-nav active-body':undefined}>
       {error&&<div className="message"><InlineNotification kind="error" title={error} lowContrast onCloseButtonClick={()=>setError('')}/></div>}
       {initialLoading?<div className="loading-state"><Loading withOverlay={false} description="Carregando treinos"/></div>:!data?<Tile className="empty-state"><h2>Não foi possível carregar o Workout</h2><p>Verifique a autenticação e sua conexão.</p><Button onClick={retry}>Tentar novamente</Button></Tile>:<>
         {page==='today'&&<>
@@ -250,16 +286,16 @@ function App(){
           {active&&<Tile className="resume-tile"><div><StatusLabel session={active}/><h3>{active.name}</h3><p>{active.checked.length} de {exerciseCount(active.groups)} exercícios</p></div><Button kind="primary" size="md" renderIcon={ArrowRight} onClick={()=>go('active')}>Retomar</Button></Tile>}
           </Column><Column sm={4} md={8} lg={10} className="workspace-column today-workouts">
           <SectionHeading action={<IconButton label="Nova ficha" onClick={()=>edit()}><Add size={24}/></IconButton>}>O que vamos treinar hoje?</SectionHeading>
-          {data.templates.length?<div className="workout-grid today-cards">{data.templates.map(t=><WorkoutCard key={t.id} template={t} sessions={data.sessions} today={today} onStart={()=>start(t)} disabled={busy||!!active}/>)}</div>:<Tile className="empty-state"><List size={32}/><h3>Crie sua primeira ficha</h3><p>Escolha os grupos musculares, exercícios, cargas e repetições.</p><Button renderIcon={Add} onClick={()=>edit()}>Criar ficha</Button></Tile>}
+          {data.templates.length?<div className="workout-grid today-cards">{data.templates.map(t=><WorkoutCard key={t.id} template={t} sessions={data.sessions} today={today} onStart={()=>start(t)} disabled={busy||!!active}/>)}</div>:<Tile className="empty-state"><List size={32}/><h3>Crie sua primeira ficha</h3><p>Escolha os grupos, exercícios, cargas, repetições ou duração.</p><Button renderIcon={Add} onClick={()=>edit()}>Criar ficha</Button></Tile>}
           </Column></Grid>
         </>}
         {page==='templates'&&<>
           <div className="page-heading heading-with-button"><div><h1>Minhas fichas</h1><p className="muted">{data.templates.length} {data.templates.length===1?'ficha':'fichas'}</p></div><Button size="md" renderIcon={Add} onClick={()=>edit()}>Nova ficha</Button></div>
           {data.templates.length?<div className="workout-grid template-cards">{data.templates.map(t=><WorkoutCard key={t.id} template={t} sessions={data.sessions} today={today} onEdit={()=>edit(t)} extra={<><Button kind="ghost" size="sm" renderIcon={Copy} onClick={()=>edit(t,true)}>Duplicar</Button><Button kind="danger--ghost" size="sm" renderIcon={TrashCan} disabled={busy} onClick={()=>{if(window.confirm('Arquivar esta ficha? Seus treinos anteriores serão mantidos.'))perform(async()=>{await api.remove(t.id);await load();});}}>Arquivar</Button></>}/>)}</div>:<Tile className="empty-state"><h3>Nenhuma ficha cadastrada</h3><Button renderIcon={Add} onClick={()=>edit()}>Criar ficha</Button></Tile>}
         </>}
-        {page==='editor'&&<DraftEditor key={editorKey} initial={initialDraft} templates={data.templates} editId={editId} busy={busy} onBack={()=>go('templates')} onSave={draft=>perform(async()=>{await api.save(draft,editId||undefined);await load();go('templates');})}/>}
+        {page==='editor'&&<DraftEditor key={editorKey} initial={initialDraft} initialCover={initialCover} templates={data.templates} editId={editId} busy={busy} onBack={()=>go('templates')} onSave={draft=>perform(async()=>{await api.save(draft,editId||undefined);await load();go('templates');})}/>}
         {page==='history'&&<History today={today} sessions={data.sessions} chosen={day} onChoose={setDay} onOpen={open}/>}
-        {page==='active'&&active&&<Active session={active} busy={busy} onCheck={onCheck} onFinish={finish} onCancel={cancel} back={()=>go('today')}/>}
+        {page==='active'&&active&&<Active session={active} busy={busy} onCheck={onCheck} onFinish={finish} onCancel={cancel}/>}
         {page==='active'&&!active&&<Tile className="empty-state"><h3>Nenhum treino em andamento</h3><Button onClick={()=>go('today')}>Voltar para hoje</Button></Tile>}
         {page==='detail'&&detail&&<><div className="subnav"><IconButton label="Voltar ao histórico" onClick={()=>go('history')}><ArrowLeft/></IconButton><StatusLabel session={detail}/></div><div className="page-heading"><p className="eyebrow">{formatDay(detail.day)}</p><h1>{detail.name}</h1><p className="muted">{detail.checked.length} de {exerciseCount(detail.groups)} exercícios marcados</p></div><ExerciseList session={detail} interactive={false} busy={false}/></>}
       </>}

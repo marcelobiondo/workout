@@ -186,3 +186,65 @@ test('each account can upload, replace and reset its own cover without touching 
   assert.equal((await handleApi(new Request(base+'/api/photos/'+exercisePhoto.data.id),{DB:db},owner)).status,200);
   sqlite.close();
 });
+
+test('cardio and strength can coexist and cardio duration remains in the session snapshot',async()=>{
+  const {db,sqlite}=makeDb(),f=fixture();
+  const cardio={id:crypto.randomUUID(),name:'Cardio',exercises:[{id:crypto.randomUUID(),name:'Esteira',weight:null,sets:1,reps:'',durationMinutes:20}]};
+  f.groups.push(cardio,{id:crypto.randomUUID(),name:'Adutores',exercises:[{id:crypto.randomUUID(),name:'Cadeira adutora',weight:25,sets:3,reps:'12'}]});
+  const invalid=structuredClone(f);invalid.groups[2].exercises[0].durationMinutes=0;
+  assert.equal((await call(db,'/api/templates','POST',invalid)).status,400);
+  const created=await call(db,'/api/templates','POST',f);
+  assert.equal(created.status,201);
+  const session=await call(db,'/api/sessions','POST',{templateId:created.data.id});
+  assert.equal(session.status,201);
+  assert.equal(session.data.groups[2].exercises[0].durationMinutes,20);
+  const checked=await call(db,'/api/sessions/'+session.data.id+'/check','POST',{exerciseId:cardio.exercises[0].id,checked:true});
+  assert.deepEqual(checked.data.checked,[cardio.exercises[0].id]);
+  cardio.exercises[0].durationMinutes=30;
+  await call(db,'/api/templates/'+created.data.id,'PUT',f);
+  const bootstrap=await call(db,'/api/bootstrap');
+  assert.equal(bootstrap.data.templates[0].groups[2].exercises[0].durationMinutes,30);
+  assert.equal(bootstrap.data.active.groups[2].exercises[0].durationMinutes,20);
+  sqlite.close();
+});
+test('workout covers are saved with the template, account-scoped, and independently replaceable and resettable',async()=>{
+  const {db,sqlite}=makeDb(),f=fixture(),id=crypto.randomUUID(),a='/9j/2Q==',b='/9j/AA==';
+  const asSecond=(path:string,method='GET',data?:unknown)=>call(db,path,method,data,base,second);
+  assert.equal((await call(db,'/api/templates','POST',{...f,newId:id,coverChange:'YWJj'})).status,400);
+  assert.equal((await call(db,'/api/bootstrap')).data.templates.length,0);
+  const created=await call(db,'/api/templates','POST',{...f,newId:id,coverChange:a});
+  assert.equal(created.status,201);assert.equal(created.data.id,id);
+  const path='/api/templates/'+id+'/cover';
+  const image=async(identity=owner,pathOverride=path)=>handleApi(new Request(base+pathOverride),{DB:db},identity);
+  assert.equal((await call(db,'/api/bootstrap')).data.templates[0].coverVersion!==null,true);
+  assert.equal((await image(second)).status,404);
+  assert.equal((await image()).headers.get('cache-control'),'private, no-store');
+  assert.deepEqual(Buffer.from(await (await image()).arrayBuffer()),Buffer.from(a,'base64'));
+  assert.equal((await call(db,'/api/templates','POST',{...f,newId:id,coverChange:b})).status,409);
+  assert.equal((await asSecond('/api/templates/'+id,'PUT',{...f,coverChange:b})).status,404);
+  assert.equal((await asSecond('/api/templates','POST',{...f,copyCoverFrom:id})).status,201);
+  assert.equal((await asSecond('/api/bootstrap')).data.templates[0].coverVersion,null);
+  const duplicate=await call(db,'/api/templates','POST',{...f,copyCoverFrom:id});
+  assert.equal(duplicate.status,201);
+  assert.deepEqual(Buffer.from(await (await image(owner,'/api/templates/'+duplicate.data.id+'/cover')).arrayBuffer()),Buffer.from(a,'base64'));
+  const session=await call(db,'/api/sessions','POST',{templateId:id});
+  assert.ok(session.data.coverVersion);
+  assert.equal((await call(db,'/api/templates/'+id,'PUT',{...f,coverChange:b})).status,200);
+  assert.deepEqual(Buffer.from(await (await image()).arrayBuffer()),Buffer.from(b,'base64'));
+  assert.equal((await call(db,'/api/templates/'+id,'PUT',f)).status,200);
+  assert.equal((await image()).status,200); // ordinary edit preserves cover
+  assert.equal((await call(db,'/api/templates/'+id,'PUT',{...f,coverChange:null})).status,200);
+  assert.equal((await image()).status,404);
+  assert.equal((await image(owner,'/api/templates/'+duplicate.data.id+'/cover')).status,200);
+  assert.equal((await call(db,'/api/cover')).status,404); // home cover remains independent
+  sqlite.close();
+});
+import {defaultWorkoutCover,CATALOG} from '../src/model.ts';
+test('default workout covers consistently select one of five local images and catalog includes both adductor and cardio',()=>{
+  const ids=Array.from({length:5},(_,i)=>i.toString(16).padStart(8,'0')+'-0000-0000-0000-000000000000');
+  assert.deepEqual(ids.map(defaultWorkoutCover),[1,2,3,4,5].map(n=>'/workout-cover-'+n+'.jpg'));
+  assert.deepEqual(ids.map(defaultWorkoutCover),ids.map(defaultWorkoutCover));
+  assert.ok(CATALOG.Adutores.includes('Cadeira adutora'));
+  assert.ok(CATALOG.Glúteos.includes('Cadeira abdutora'));
+  assert.ok(CATALOG.Cardio.includes('Esteira'));
+});

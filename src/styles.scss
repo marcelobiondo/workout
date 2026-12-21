@@ -317,3 +317,28 @@ html[data-theme=g10] { --hero-bg-rgb:244 244 244; }
 @media(prefers-reduced-motion:reduce) {
   .app-header {transition:none;}
 }
+
+// Active workouts reuse the photo hero and scroll-aware topbar from Today.
+.main-content.active-with-hero {max-width:none;padding:0;}
+.active-with-hero .active-body {padding-top:20px;}
+.workout-hero {min-height:calc(290px + env(safe-area-inset-top,0px));}
+.workout-hero .hero-inner {gap:64px;}
+.workout-hero-controls {display:flex;align-items:center;justify-content:space-between;gap:12px;}
+.workout-hero-controls .icon-button {color:#fff;background:rgb(22 22 22 / 0.65);}
+.workout-hero-controls .icon-button:hover {background:#161616;}
+.workout-hero-controls .status {padding:8px 12px;color:#b8d3ff;background:rgb(22 22 22 / 0.86);}
+.editor-cover {margin-top:20px;}
+.editor-cover-preview {position:relative;overflow:hidden;min-height:144px;height:clamp(144px,38vw,240px);margin-top:8px;background:var(--cds-layer-01);}
+.editor-cover-image {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 42%;}
+.editor-cover-actions {position:absolute;bottom:8px;right:8px;left:8px;display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;}
+.editor-fields.cardio-fields {grid-template-columns:minmax(0,1fr);}
+@include carbon-breakpoint.breakpoint(md) {
+  .workout-hero {min-height:320px;}
+  .active-with-hero .active-body {padding-top:24px;}
+}
+@include carbon-breakpoint.breakpoint(lg) {
+  .workout-hero {min-height:350px;}
+  .workout-hero .hero-inner {gap:80px;}
+  .active-with-hero .active-body {padding-top:32px;}
+  .editor-cover {max-width:640px;}
+}

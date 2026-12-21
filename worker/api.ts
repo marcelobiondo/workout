@@ -33,17 +33,22 @@ export function validateDraft(v:unknown):Draft {
   const data=obj(v);
   const name=str(data.name,80,'Informe um nome para a ficha.');
   const color=COLORS.includes(data.color as typeof COLORS[number])?String(data.color):COLORS[0];
-  if(!Array.isArray(data.groups)||!data.groups.length||data.groups.length>12)return invalid('Adicione de um a doze grupos musculares.');
+  if(!Array.isArray(data.groups)||!data.groups.length||data.groups.length>MUSCLES.length)return invalid('Adicione ao menos um grupo de exercícios válido.');
   const ids=new Set<string>();let count=0;
   const groups:Group[]=data.groups.map(raw=>{
     const g=obj(raw), id=ensureId(g.id);
     if(ids.has(id))return invalid('Grupos duplicados.');ids.add(id);
     const groupName=str(g.name,60,'Nome do grupo inválido.');
-    if(!MUSCLES.includes(groupName as typeof MUSCLES[number])) return invalid('Grupo muscular inválido.');
+    if(!MUSCLES.includes(groupName as typeof MUSCLES[number])) return invalid('Grupo de exercícios inválido.');
     if(!Array.isArray(g.exercises)||!g.exercises.length) return invalid('Cada grupo precisa de pelo menos um exercício.');
     const exercises:Exercise[]=g.exercises.map(rawExercise=>{
       count++;if(count>80)return invalid('Máximo de 80 exercícios por ficha.');
       const e=obj(rawExercise),eid=ensureId(e.id);if(ids.has(eid))return invalid('Exercício duplicado.');ids.add(eid);
+      if(groupName==='Cardio'){
+        const durationMinutes=Number(e.durationMinutes);
+        if(!Number.isInteger(durationMinutes)||durationMinutes<1||durationMinutes>1440)return invalid('Informe a duração do cardio em minutos (1 a 1440).');
+        return {id:eid,name:str(e.name,100,'Informe o exercício.'),weight:null,sets:1,reps:String(durationMinutes)+' min',durationMinutes,...(e.photoId?{photoId:ensureId(e.photoId)}:{})};
+      }
       const weight=e.weight===null?null:Number(e.weight);
       if(weight!==null&&(!Number.isFinite(weight)||weight<0||weight>10000))return invalid('Carga inválida.');
       const sets=Number(e.sets);
@@ -53,28 +58,52 @@ export function validateDraft(v:unknown):Draft {
     });
     return {id,name:groupName,exercises};
   });
-  if(new Set(groups.map(g=>g.name)).size!==groups.length)return invalid('Use cada grupo muscular apenas uma vez.');
+  if(new Set(groups.map(g=>g.name)).size!==groups.length)return invalid('Use cada grupo de exercícios apenas uma vez.');
   return {name,color,groups};
 }
-type Row={id:string;name:string;color:string;groups_json:string;created_at:string;updated_at:string;template_id:string;day:string;started_at:string;finished_at:string|null;status:Session['status']};
+type Row={id:string;name:string;color:string;groups_json:string;created_at:string;updated_at:string;template_id:string;day:string;started_at:string;finished_at:string|null;status:Session['status'];cover_version?:string|null};
 type CheckRow={session_id:string;exercise_id:string};
-const toTemplate=(r:Row):Template=>({id:r.id,name:r.name,color:r.color,groups:JSON.parse(r.groups_json),createdAt:r.created_at,updatedAt:r.updated_at});
-const toSession=(r:Row,checks:CheckRow[]):Session=>({id:r.id,templateId:r.template_id,name:r.name,color:r.color,groups:JSON.parse(r.groups_json),day:r.day,startedAt:r.started_at,finishedAt:r.finished_at,status:r.status,checked:checks.filter(c=>c.session_id===r.id).map(c=>c.exercise_id)});
-async function getSession(db:Database,id:string,owner:string) {const row=await db.prepare('SELECT * FROM sessions WHERE id = ? AND owner_key = ?').bind(id,owner).first<Row>();if(!row)throw new HttpError(404,'Treino não encontrado.');const checks=await db.prepare('SELECT c.session_id,c.exercise_id FROM session_checks c JOIN sessions s ON s.id=c.session_id WHERE c.session_id = ? AND s.owner_key = ?').bind(id,owner).all<CheckRow>();return toSession(row,checks.results);}
+const toTemplate=(r:Row):Template=>({id:r.id,name:r.name,color:r.color,groups:JSON.parse(r.groups_json),createdAt:r.created_at,updatedAt:r.updated_at,coverVersion:r.cover_version??null});
+const toSession=(r:Row,checks:CheckRow[]):Session=>({id:r.id,templateId:r.template_id,name:r.name,color:r.color,groups:JSON.parse(r.groups_json),day:r.day,startedAt:r.started_at,finishedAt:r.finished_at,status:r.status,checked:checks.filter(c=>c.session_id===r.id).map(c=>c.exercise_id),coverVersion:r.cover_version??null});
+async function getSession(db:Database,id:string,owner:string) {const row=await db.prepare('SELECT s.*,p.created_at AS cover_version FROM sessions s LEFT JOIN photos p ON p.id=\'template-cover:\'||s.template_id AND p.owner_key=s.owner_key WHERE s.id = ? AND s.owner_key = ?').bind(id,owner).first<Row>();if(!row)throw new HttpError(404,'Treino não encontrado.');const checks=await db.prepare('SELECT c.session_id,c.exercise_id FROM session_checks c JOIN sessions s ON s.id=c.session_id WHERE c.session_id = ? AND s.owner_key = ?').bind(id,owner).all<CheckRow>();return toSession(row,checks.results);}
 async function checkPhotoIds(db:Database,draft:Draft,owner:string) {for(const id of new Set(draft.groups.flatMap(g=>g.exercises.map(e=>e.photoId).filter(Boolean)))){if(!await db.prepare('SELECT id FROM photos WHERE id = ? AND owner_key = ?').bind(id,owner).first())throw new HttpError(400,'Imagem não encontrada.');}}
 const PATH_ID='([0-9a-f-]{36})';
 const templatePath=new RegExp('^/api/templates/'+PATH_ID+'$','i');
 const sessionPath=new RegExp('^/api/sessions/'+PATH_ID+'/(check|finish|cancel)$','i');
+const templateCoverPath=new RegExp('^/api/templates/'+PATH_ID+'/cover$','i');
+const templateCoverKey=(id:string)=>'template-cover:'+id;
 const photoPath=new RegExp('^/api/photos/'+PATH_ID+'$','i');
 const coverKey=(owner:string)=>'cover:'+owner;
-async function imageBody(req:Request) {
-  const b=await body(req,350_000);
+async function imageBody(req:Request) {return validateImage(await body(req,350_000));}
+function validateImage(b:Record<string,unknown>) {
   const mime=b.mime,data=b.data;
   if(typeof mime!=='string'||!['image/jpeg','image/png','image/webp'].includes(mime)||typeof data!=='string'||data.length>320_000||!data.length||!/^[A-Za-z0-9+/]+={0,2}$/.test(data))return invalid('Envie uma imagem JPEG, PNG ou WebP de até 240 KB.');
   let bytes:string;try{bytes=atob(data);}catch{return invalid('Imagem inválida.');}
   const valid=(mime==='image/jpeg'&&bytes.charCodeAt(0)===255&&bytes.charCodeAt(1)===216)||(mime==='image/png'&&bytes.startsWith('\x89PNG\r\n\x1a\n'))||(mime==='image/webp'&&bytes.startsWith('RIFF')&&bytes.slice(8,12)==='WEBP');
   if(!valid)return invalid('Formato de imagem inválido.');
   return {mime,data};
+}
+// Save covers atomically with the template. Cover keys cannot be exercise photo UUIDs.
+function templateCoverMutation(db:Database,id:string,owner:string,raw:Record<string,unknown>,now:string,creating:boolean):Statement|null {
+  const key=templateCoverKey(id);
+  if(raw.coverChange===null){
+    if(creating)return null;
+    return db.prepare('DELETE FROM photos WHERE id=? AND owner_key=? AND EXISTS(SELECT 1 FROM templates WHERE id=? AND owner_key=? AND archived_at IS NULL)').bind(key,owner,id,owner);
+  }
+  if(raw.coverChange!==undefined){
+    const {mime,data}=validateImage({mime:'image/jpeg',data:raw.coverChange});
+    return db.prepare('INSERT INTO photos(id,mime,data,created_at,owner_key) SELECT ?,?,?,?,owner_key FROM templates WHERE id=? AND owner_key=? AND archived_at IS NULL ON CONFLICT(id) DO UPDATE SET mime=excluded.mime,data=excluded.data,created_at=excluded.created_at WHERE photos.owner_key=excluded.owner_key').bind(key,mime,data,now,id,owner);
+  }
+  if(creating&&raw.copyCoverFrom!==undefined){
+    const source=ensureId(raw.copyCoverFrom);
+    return db.prepare('INSERT INTO photos(id,mime,data,created_at,owner_key) SELECT ?,p.mime,p.data,?,p.owner_key FROM photos p JOIN templates t ON t.id=? AND t.owner_key=p.owner_key AND t.archived_at IS NULL WHERE p.id=? AND p.owner_key=?').bind(key,now,source,templateCoverKey(source),owner);
+  }
+  return null;
+}
+async function saveTemplate(db:Database,statement:Statement,cover:Statement|null) {
+  if(!cover)return statement.run();
+  const [result]=await db.batch([statement,cover]);
+  return result as {meta:{changes?:number}};
 }
 function photoResponse(row:{mime:string;data:string}|null) {
   if(!row)throw new HttpError(404,'Imagem não encontrada.');
@@ -87,8 +116,8 @@ export async function handleApi(req:Request,env:Env,identity:Identity):Promise<R
     if(path==='/api/bootstrap'&&method==='GET') {
       // Only return the authenticated account’s own records.
       const [templates,sessions,checks,cover]=await Promise.all([
-        db.prepare('SELECT * FROM templates WHERE owner_key = ? AND archived_at IS NULL ORDER BY created_at, id').bind(owner).all<Row>(),
-        db.prepare("SELECT * FROM sessions WHERE owner_key = ? AND status != 'cancelled' ORDER BY started_at DESC").bind(owner).all<Row>(),
+        db.prepare('SELECT t.*,p.created_at AS cover_version FROM templates t LEFT JOIN photos p ON p.id=\'template-cover:\'||t.id AND p.owner_key=t.owner_key WHERE t.owner_key = ? AND t.archived_at IS NULL ORDER BY t.created_at, t.id').bind(owner).all<Row>(),
+        db.prepare("SELECT s.*,p.created_at AS cover_version FROM sessions s LEFT JOIN photos p ON p.id='template-cover:'||s.template_id AND p.owner_key=s.owner_key WHERE s.owner_key = ? AND s.status != 'cancelled' ORDER BY s.started_at DESC").bind(owner).all<Row>(),
         db.prepare("SELECT c.session_id,c.exercise_id FROM session_checks c JOIN sessions s ON s.id=c.session_id WHERE s.owner_key = ? AND s.status!='cancelled'").bind(owner).all<CheckRow>(),
         db.prepare('SELECT created_at FROM photos WHERE id=? AND owner_key=?').bind(coverKey(owner),owner).first<{created_at:string}>()
       ]);
@@ -96,17 +125,25 @@ export async function handleApi(req:Request,env:Env,identity:Identity):Promise<R
       return json({user:{email:identity.email,displayName:identity.displayName},coverVersion:cover?.created_at??null,templates:templates.results.map(toTemplate),sessions:mapped,today:dateKey(),active:mapped.find(s=>s.status==='active')??null});
     }
     if(path==='/api/templates'&&method==='POST') {
-      const draft=validateDraft(await body(req));await checkPhotoIds(db,draft,owner);
-      const id=crypto.randomUUID(),now=new Date().toISOString();
-      await db.prepare('INSERT INTO templates(id,name,color,groups_json,created_at,updated_at,owner_key) VALUES(?,?,?,?,?,?,?)')
-        .bind(id,draft.name,draft.color,JSON.stringify(draft.groups),now,now,owner).run();
+      const raw=await body(req,500_000),draft=validateDraft(raw);await checkPhotoIds(db,draft,owner);
+      const id=raw.newId===undefined?crypto.randomUUID():ensureId(raw.newId),now=new Date().toISOString();
+      if(await db.prepare('SELECT id FROM templates WHERE id=?').bind(id).first())throw new HttpError(409,'Não foi possível criar esta ficha. Abra uma nova ficha.');
+      const statement=db.prepare('INSERT INTO templates(id,name,color,groups_json,created_at,updated_at,owner_key) VALUES(?,?,?,?,?,?,?)')
+        .bind(id,draft.name,draft.color,JSON.stringify(draft.groups),now,now,owner);
+      await saveTemplate(db,statement,templateCoverMutation(db,id,owner,raw,now,true));
       return json({id},201);
+    }
+    const templateCover=path.match(templateCoverPath);
+    if(templateCover&&method==='GET'){
+      return photoResponse(await db.prepare('SELECT mime,data FROM photos WHERE id=? AND owner_key=?').bind(templateCoverKey(ensureId(templateCover[1])),owner).first<{mime:string;data:string}>());
     }
     const tpl=path.match(templatePath);
     if(tpl&&method==='PUT') {
-      const id=ensureId(tpl[1]),draft=validateDraft(await body(req));await checkPhotoIds(db,draft,owner);
-      const result=await db.prepare('UPDATE templates SET name=?, color=?, groups_json=?, updated_at=? WHERE id=? AND owner_key=? AND archived_at IS NULL')
-        .bind(draft.name,draft.color,JSON.stringify(draft.groups),new Date().toISOString(),id,owner).run();
+      const id=ensureId(tpl[1]),raw=await body(req,500_000),draft=validateDraft(raw);await checkPhotoIds(db,draft,owner);
+      const now=new Date().toISOString();
+      const statement=db.prepare('UPDATE templates SET name=?, color=?, groups_json=?, updated_at=? WHERE id=? AND owner_key=? AND archived_at IS NULL')
+        .bind(draft.name,draft.color,JSON.stringify(draft.groups),now,id,owner);
+      const result=await saveTemplate(db,statement,templateCoverMutation(db,id,owner,raw,now,false));
       if(!result.meta.changes)throw new HttpError(404,'Ficha não encontrada.');
       return json({id});
     }

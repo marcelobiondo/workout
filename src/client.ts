@@ -52,3 +52,5 @@ export async function uploadPhoto(file:File) {
 export async function uploadCover(file:File) {
   return api.cover(await jpegData(file,1600));
 }
+
+export const prepareWorkoutCover=(file:File)=>jpegData(file,1600);

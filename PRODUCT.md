@@ -4,9 +4,9 @@
 
 ## Escopo
 - Hoje: saudação; janela móvel de sete dias com hoje à direita; contexto do último treino; cards de fichas.
-- Fichas: criação, edição, duplicação, arquivamento, cor no calendário, múltiplos grupos musculares.
-- Editor: grupo → exercício → carga → séries → repetições. Catálogo de nomes com opção de exercício personalizado. Imagem opcional.
-- Treino ativo: iniciar automaticamente registra data/local, exibe a ficha e permite um check por exercício. Concluir finaliza mesmo com exercícios pendentes (com confirmação).
+- Fichas: criação, edição, duplicação, arquivamento, cor no calendário, múltiplos grupos de exercícios (incluindo Cardio).
+- Editor: grupo → exercício → carga → séries → repetições; para Cardio, duração em minutos. Catálogo de nomes com opção de exercício personalizado. Imagem do exercício e capa da ficha opcionais. Cada ficha tem uma capa padrão escolhida de forma estável entre cinco fotos; a capa personalizada é privada à conta.
+- Treino ativo: hero com a capa da ficha e topbar transparente no topo; iniciar automaticamente registra data/local, exibe a ficha e permite um check por exercício. Concluir finaliza mesmo com exercícios pendentes (com confirmação).
 - Histórico: calendário mensal, dias com identificadores coloridos das fichas, estado de atividade e detalhe de exercícios. Alterações a fichas não reescrevem sessões.
 - Contas privadas: e-mails previamente autorizados, fichas, cargas, imagens e histórico separados por usuário.
 - Preferências: modo claro e escuro; foto de capa personalizada por conta, com imagem padrão de academia; instalação PWA.
