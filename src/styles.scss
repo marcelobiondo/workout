@@ -228,3 +228,18 @@ button:disabled { cursor:not-allowed; }
     }
   }
 }
+
+// Keep editable Carbon controls at 16 CSS pixels or larger on mobile/touch
+// screens so iOS WebKit does not magnify the viewport when they receive focus.
+// Do not disable user-initiated zoom in the viewport settings.
+@media (max-width: 1055px), (hover: none) and (pointer: coarse) {
+  .app-shell .cds--text-input,
+  .app-shell .cds--select-input,
+  .app-shell .cds--text-area,
+  .app-shell .cds--number__input {
+    font-size: max(16px, 1rem);
+  }
+  .editor-fields .cds--form-item {
+    min-width: 0;
+  }
+}
