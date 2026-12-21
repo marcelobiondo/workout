@@ -110,7 +110,7 @@ function Active({session,busy,onCheck,onFinish,onCancel,back}:{session:Session;b
     <div className="active-layout">
     <Tile className="progress-tile"><div className="progress-heading"><span>Exercícios realizados</span><strong>{done}/{total}</strong></div><div className="progress-track" role="progressbar" aria-label="Exercícios realizados" aria-valuenow={done} aria-valuemax={total} aria-valuemin={0}><span style={{width:percent+'%'}}/></div></Tile>
     <div className="active-exercises"><ExerciseList session={session} interactive busy={busy} onCheck={onCheck}/></div>
-    <div className="finish-actions"><Button className="wide-button" disabled={busy} renderIcon={Checkmark} onClick={()=>{if(done===total||window.confirm(`Você marcou ${done} de ${total} exercícios. Concluir mesmo assim?`))onFinish();}}>Concluir treino</Button><Button kind="ghost" size="sm" disabled={busy} onClick={()=>{if(window.confirm('Cancelar este treino? Ele não aparecerá no histórico.'))onCancel();}}>Cancelar treino</Button></div>
+    <div className="finish-actions"><Button className="wide-button" disabled={busy} renderIcon={Checkmark} onClick={()=>{if(done===total||window.confirm(`Você marcou ${done} de ${total} exercícios. Concluir mesmo assim?`))onFinish();}}>Concluir treino</Button><Button kind="secondary" className="wide-button" disabled={busy} onClick={()=>{if(window.confirm('Cancelar este treino? Ele não aparecerá no histórico.'))onCancel();}}>Cancelar treino</Button></div>
     </div>
   </>;
 }
