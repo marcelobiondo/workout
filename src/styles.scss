@@ -217,3 +217,14 @@ button:disabled { cursor:not-allowed; }
   .session-row {flex-wrap:wrap;}
 }
 @media(prefers-reduced-motion:reduce){.progress-track span{transition:none;}}
+
+// iOS Home Screen WebKit can reserve a non-layout strip under the viewport.
+// Paint the native/overscroll canvas as the nav surface only while the
+// mobile tab bar exists; keep its existing safe-area padding and hit targets.
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: standalone) and (max-width: 1055px) {
+    html:has(.bottom-nav), body:has(.bottom-nav) {
+      background-color: var(--workout-shell-surface, #262626);
+    }
+  }
+}
