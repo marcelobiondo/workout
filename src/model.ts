@@ -20,7 +20,7 @@ export type Exercise = { id: string; name: string; weight: number | null; sets: 
 export type Group = { id:string; name:string; exercises:Exercise[] };
 export type Template = { id:string; name:string; color:string; groups:Group[]; createdAt:string; updatedAt:string };
 export type Session = { id:string; templateId:string; name:string; color:string; groups:Group[]; day:string; startedAt:string; finishedAt:string|null; status:'active'|'completed'|'cancelled'; checked:string[] };
-export type Bootstrap = { user:{email:string;displayName:string}; templates:Template[]; sessions:Session[]; today:string; active:Session|null };
+export type Bootstrap = { coverVersion?:string|null; user:{email:string;displayName:string}; templates:Template[]; sessions:Session[]; today:string; active:Session|null };
 export type Draft = Pick<Template,'name'|'color'|'groups'>;
 export const uid = () => crypto.randomUUID();
 export function dateKey(date = new Date()) {

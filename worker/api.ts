@@ -66,19 +66,34 @@ const PATH_ID='([0-9a-f-]{36})';
 const templatePath=new RegExp('^/api/templates/'+PATH_ID+'$','i');
 const sessionPath=new RegExp('^/api/sessions/'+PATH_ID+'/(check|finish|cancel)$','i');
 const photoPath=new RegExp('^/api/photos/'+PATH_ID+'$','i');
+const coverKey=(owner:string)=>'cover:'+owner;
+async function imageBody(req:Request) {
+  const b=await body(req,350_000);
+  const mime=b.mime,data=b.data;
+  if(typeof mime!=='string'||!['image/jpeg','image/png','image/webp'].includes(mime)||typeof data!=='string'||data.length>320_000||!data.length||!/^[A-Za-z0-9+/]+={0,2}$/.test(data))return invalid('Envie uma imagem JPEG, PNG ou WebP de até 240 KB.');
+  let bytes:string;try{bytes=atob(data);}catch{return invalid('Imagem inválida.');}
+  const valid=(mime==='image/jpeg'&&bytes.charCodeAt(0)===255&&bytes.charCodeAt(1)===216)||(mime==='image/png'&&bytes.startsWith('\x89PNG\r\n\x1a\n'))||(mime==='image/webp'&&bytes.startsWith('RIFF')&&bytes.slice(8,12)==='WEBP');
+  if(!valid)return invalid('Formato de imagem inválido.');
+  return {mime,data};
+}
+function photoResponse(row:{mime:string;data:string}|null) {
+  if(!row)throw new HttpError(404,'Imagem não encontrada.');
+  return new Response(Uint8Array.from(atob(row.data),c=>c.charCodeAt(0)),{headers:{'content-type':row.mime,'cache-control':'private, no-store','x-content-type-options':'nosniff'}});
+}
 export async function handleApi(req:Request,env:Env,identity:Identity):Promise<Response> {
   const owner=identity.key,db=env.DB,url=new URL(req.url), path=url.pathname,method=req.method;
   try {
     if(!['GET','HEAD'].includes(method)&&req.headers.get('origin')!==url.origin)throw new HttpError(403,'Origem não autorizada.');
     if(path==='/api/bootstrap'&&method==='GET') {
       // Only return the authenticated account’s own records.
-      const [templates,sessions,checks]=await Promise.all([
+      const [templates,sessions,checks,cover]=await Promise.all([
         db.prepare('SELECT * FROM templates WHERE owner_key = ? AND archived_at IS NULL ORDER BY created_at, id').bind(owner).all<Row>(),
         db.prepare("SELECT * FROM sessions WHERE owner_key = ? AND status != 'cancelled' ORDER BY started_at DESC").bind(owner).all<Row>(),
-        db.prepare("SELECT c.session_id,c.exercise_id FROM session_checks c JOIN sessions s ON s.id=c.session_id WHERE s.owner_key = ? AND s.status!='cancelled'").bind(owner).all<CheckRow>()
+        db.prepare("SELECT c.session_id,c.exercise_id FROM session_checks c JOIN sessions s ON s.id=c.session_id WHERE s.owner_key = ? AND s.status!='cancelled'").bind(owner).all<CheckRow>(),
+        db.prepare('SELECT created_at FROM photos WHERE id=? AND owner_key=?').bind(coverKey(owner),owner).first<{created_at:string}>()
       ]);
       const mapped=sessions.results.map(r=>toSession(r,checks.results));
-      return json({user:{email:identity.email,displayName:identity.displayName},templates:templates.results.map(toTemplate),sessions:mapped,today:dateKey(),active:mapped.find(s=>s.status==='active')??null});
+      return json({user:{email:identity.email,displayName:identity.displayName},coverVersion:cover?.created_at??null,templates:templates.results.map(toTemplate),sessions:mapped,today:dateKey(),active:mapped.find(s=>s.status==='active')??null});
     }
     if(path==='/api/templates'&&method==='POST') {
       const draft=validateDraft(await body(req));await checkPhotoIds(db,draft,owner);
@@ -131,20 +146,30 @@ export async function handleApi(req:Request,env:Env,identity:Identity):Promise<R
       }
       return json(await getSession(db,id,owner));
     }
+    if(path==='/api/cover'&&method==='PUT') {
+      const {mime,data}=await imageBody(req);
+      const version=new Date().toISOString();
+      // A reserved non-UUID photo key separates cover images from exercise photos.
+      // Identity comes exclusively from the authenticated session.
+      await db.prepare('INSERT INTO photos(id,mime,data,created_at,owner_key) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET mime=excluded.mime,data=excluded.data,created_at=excluded.created_at WHERE photos.owner_key=excluded.owner_key')
+        .bind(coverKey(owner),mime,data,version,owner).run();
+      return json({version});
+    }
+    if(path==='/api/cover'&&method==='DELETE') {
+      await db.prepare('DELETE FROM photos WHERE id=? AND owner_key=?').bind(coverKey(owner),owner).run();
+      return json({version:null});
+    }
+    if(path==='/api/cover'&&method==='GET') {
+      return photoResponse(await db.prepare('SELECT mime,data FROM photos WHERE id=? AND owner_key=?').bind(coverKey(owner),owner).first<{mime:string;data:string}>());
+    }
     if(path==='/api/photos'&&method==='POST') {
-      const b=await body(req,350_000);
-      const mime=b.mime,data=b.data;
-      if(!['image/jpeg','image/png','image/webp'].includes(String(mime))||typeof data!=='string'||data.length>320_000||!data.length||!/^[A-Za-z0-9+/]+={0,2}$/.test(data))return invalid('Envie uma imagem JPEG, PNG ou WebP de até 240 KB.');
-      let bytes:string;try{bytes=atob(data);}catch{return invalid('Imagem inválida.');}
-      const valid=(mime==='image/jpeg'&&bytes.charCodeAt(0)===255&&bytes.charCodeAt(1)===216)||(mime==='image/png'&&bytes.startsWith('\x89PNG\r\n\x1a\n'))||(mime==='image/webp'&&bytes.startsWith('RIFF')&&bytes.slice(8,12)==='WEBP');
-      if(!valid)return invalid('Formato de imagem inválido.');
+      const {mime,data}=await imageBody(req);
       const id=crypto.randomUUID();await db.prepare('INSERT INTO photos(id,mime,data,created_at,owner_key) VALUES(?,?,?,?,?)').bind(id,mime,data,new Date().toISOString(),owner).run();return json({id},201);
     }
     const photo=path.match(photoPath);
     if(photo&&method==='GET') {
       const row=await db.prepare('SELECT mime,data FROM photos WHERE id=? AND owner_key=?').bind(ensureId(photo[1]),owner).first<{mime:string;data:string}>();
-      if(!row)throw new HttpError(404,'Imagem não encontrada.');
-      return new Response(Uint8Array.from(atob(row.data),c=>c.charCodeAt(0)),{headers:{'content-type':row.mime,'cache-control':'private, no-store','x-content-type-options':'nosniff'}});
+      return photoResponse(row);
     }
     return reject(404,'Operação não encontrada.');
   } catch(err) {

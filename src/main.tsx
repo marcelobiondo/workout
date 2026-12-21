@@ -1,8 +1,8 @@
-import {useEffect,useState,type CSSProperties,type FormEvent,type ReactNode} from 'react';
+import {useEffect,useRef,useState,type CSSProperties,type FormEvent,type ReactNode} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Button,Checkbox,Column,GlobalTheme,Grid,InlineNotification,Loading,Select,SelectItem,TextInput,Tile} from '@carbon/react';
 import {Add,ArrowLeft,ArrowRight,Calendar,Checkmark,ChevronLeft,ChevronRight,Edit,Home,Image as ImageIcon,List, Moon,Sun,TrashCan,Copy,ArrowUp,ArrowDown} from '@carbon/react/icons';
-import {api,uploadPhoto} from './client.ts';
+import {api,uploadPhoto,uploadCover} from './client.ts';
 import {addDays,CATALOG,COLORS,dateKey,dayDiff,exerciseCount,formatDay,labelDays,MUSCLES,newExercise,uid,weightLabel,type Bootstrap,type Draft,type Exercise,type Group,type Session,type Template} from './model.ts';
 import './styles.scss';
 
@@ -158,22 +158,69 @@ function DraftEditor({initial,templates,editId,busy,onSave,onBack}:{initial:Draf
     <Button className="wide-button" type="submit" renderIcon={Checkmark} disabled={busy||!!upload}>{busy?'Salvando…':'Salvar ficha'}</Button>
   </form>;
 }
+const DEFAULT_COVER='/gym-cover.jpg';
+function TodayHero({today,user,version,onVersion,onLogout}:{today:string;user:Bootstrap['user'];version:string|null;onVersion:(version:string|null)=>void;onLogout:()=>void}){
+  const input=useRef<HTMLInputElement>(null);
+  const [uploading,setUploading]=useState(false);
+  const [error,setError]=useState('');
+  const [failedVersion,setFailedVersion]=useState<string|null>(null);
+  const custom=!!version&&failedVersion!==version;
+  const change=async(file:File)=>{
+    setUploading(true);setError('');
+    try{const result=await uploadCover(file);setFailedVersion(null);onVersion(result.version);}
+    catch(err){setError((err as Error).message);}
+    finally{setUploading(false);}
+  };
+  const restore=async()=>{
+    setUploading(true);setError('');
+    try{await api.resetCover();onVersion(null);setFailedVersion(null);}
+    catch(err){setError((err as Error).message);}
+    finally{setUploading(false);}
+  };
+  return <section className="today-hero" aria-label="Saudação e foto de capa">
+    <img className="hero-photo" src={custom?'/api/cover?v='+encodeURIComponent(version!):DEFAULT_COVER} alt="" onError={()=>{if(custom)setFailedVersion(version);}}/>
+    <div className="hero-inner">
+      <div className="hero-photo-actions" aria-busy={uploading}>
+        <input ref={input} type="file" accept="image/*" hidden onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';if(file&&!uploading)void change(file);}}/>
+        {version&&<button type="button" className="hero-photo-button" disabled={uploading} onClick={()=>void restore()}>Restaurar padrão</button>}
+        <button type="button" className="hero-photo-button" disabled={uploading} onClick={()=>input.current?.click()}><ImageIcon size={18}/>{uploading?'Salvando…':'Trocar foto'}</button>
+      </div>
+      <div className="page-heading today-heading">
+        <p className="eyebrow">{formatDay(today,{weekday:'long',day:'numeric',month:'long'})}</p>
+        <h1>Bora treinar{user?.displayName?", "+user.displayName:""}!</h1>
+        {user&&<p className="muted account-line">{user.email} · <button type="button" className="text-action" onClick={onLogout}>Sair</button></p>}
+        {error&&<p className="hero-error" role="alert">{error}</p>}
+      </div>
+    </div>
+  </section>;
+}
 function App(){
   const [theme,setTheme]=useState<'g100'|'g10'>(()=>localStorage.getItem('workout-theme')==='g10'?'g10':'g100');
   const [data,setData]=useState<Bootstrap|null>(null),[initialLoading,setInitialLoading]=useState(true),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   const [page,setPage]=useState<Page>('today');
+  const [atTop,setAtTop]=useState(()=>window.scrollY<=2);
+  useEffect(()=>{
+    const onScroll=()=>setAtTop(window.scrollY<=2);
+    onScroll();window.addEventListener('scroll',onScroll,{passive:true});
+    return()=>window.removeEventListener('scroll',onScroll);
+  },[]);
   const [day,setDay]=useState(dateKey()),[detailId,setDetailId]=useState<string|null>(null);
   const [editId,setEditId]=useState<string|null>(null),[initialDraft,setInitialDraft]=useState<Draft>(emptyDraft(0));
   const [editorKey,setEditorKey]=useState(0);
   const [localToday,setLocalToday]=useState(dateKey());
-  useEffect(()=>{localStorage.setItem('workout-theme',theme);document.documentElement.dataset.theme=theme;document.querySelector('meta[name=theme-color]')?.setAttribute('content',theme==='g100'?'#161616':'#f4f4f4');},[theme]);
+  useEffect(()=>{localStorage.setItem('workout-theme',theme);document.documentElement.dataset.theme=theme;},[theme]);
   const load=async()=>{const result=await api.load();setData(result);setLocalToday(result.today);return result;};
   const retry=()=>{setInitialLoading(true);setError('');load().catch(e=>setError(e.message)).finally(()=>setInitialLoading(false));};
   useEffect(()=>{const restore=(event:PageTransitionEvent)=>{if(event.persisted)window.location.reload();};window.addEventListener('pageshow',restore);return()=>window.removeEventListener('pageshow',restore);},[]);
   useEffect(()=>{retry();const tick=()=>setLocalToday(dateKey());const timer=window.setInterval(tick,30000);document.addEventListener('visibilitychange',tick);return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',tick);};},[]);
   const today=localToday;
+  const showHero=page==='today'&&!!data&&!initialLoading;
+  const overHero=showHero&&atTop;
+  useEffect(()=>{
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content',overHero||theme==='g100'?'#161616':'#f4f4f4');
+  },[theme,overHero]);
   const perform=async(fn:()=>Promise<void>)=>{if(busy)return;setBusy(true);setError('');try{await fn();}catch(err){setError((err as Error).message);}finally{setBusy(false);}};
-  const go=(next:Page)=>{setError('');setPage(next);window.scrollTo({top:0,behavior:'auto'});};
+  const go=(next:Page)=>{setError('');setPage(next);window.scrollTo({top:0,behavior:'auto'});setAtTop(window.scrollY<=2);};
   const edit=(template?:Template,copy=false)=>{setInitialDraft(template?{name:copy?template.name+' (cópia)':template.name,color:template.color,groups:structuredClone(template.groups)}:emptyDraft(data?.templates.length||0));setEditId(copy?null:template?.id||null);setEditorKey(k=>k+1);go('editor');};
   const open=(session:Session)=>{if(session.status==='active'){go('active');}else{setDetailId(session.id);go('detail');}};
   const chooseDay=(d:string)=>{setDay(d);go('history');};
@@ -187,14 +234,15 @@ function App(){
   const last=data?lastCompleted(data.sessions):undefined;
   const activePage=page==='editor'||page==='detail'||page==='active';
   const navigate=(id:(typeof NAV)[number]['id'])=>{if(id==='history')setDay(today);go(id);};
-  const header=<header className="app-header"><div className="header-inner"><button className="wordmark" onClick={()=>{if(page!=='editor'||window.confirm('Sair da edição?'))go('today');}} aria-label="Workout, início"><span className="brand-mark"><span/><span/><span/></span>workout<span className="brand-period">.</span></button>{!activePage&&<Navigation page={page} onNavigate={navigate} className="desktop-nav"/>}<IconButton label={theme==='g100'?'Ativar modo claro':'Ativar modo escuro'} onClick={()=>setTheme(t=>t==='g100'?'g10':'g100')}>{theme==='g100'?<Sun size={22}/>:<Moon size={22}/>}</IconButton></div></header>;
+  const header=<header className={'app-header'+(overHero?' header-over-hero':'')}><div className="header-inner"><button className="wordmark" onClick={()=>{if(page!=='editor'||window.confirm('Sair da edição?'))go('today');}} aria-label="Workout, início"><span className="brand-mark"><span/><span/><span/></span>workout<span className="brand-period">.</span></button>{!activePage&&<Navigation page={page} onNavigate={navigate} className="desktop-nav"/>}<IconButton label={theme==='g100'?'Ativar modo claro':'Ativar modo escuro'} onClick={()=>setTheme(t=>t==='g100'?'g10':'g100')}>{theme==='g100'?<Sun size={22}/>:<Moon size={22}/>}</IconButton></div></header>;
   return <GlobalTheme theme={theme}><div className="app-shell">
     {header}
-    <main className={'main-content page-'+page+(activePage?' without-bottom-nav':'')} aria-busy={busy||initialLoading}>
+    <main className={'main-content page-'+page+(activePage?' without-bottom-nav':'')+(showHero?' today-with-hero':'')} aria-busy={busy||initialLoading}>
+      {showHero&&data&&<TodayHero key={data.user?.email} today={today} user={data.user} version={data.coverVersion??null} onVersion={version=>setData(d=>d?{...d,coverVersion:version}:d)} onLogout={()=>{if(window.confirm('Sair do Workout?')){setData(null);window.location.assign('/cdn-cgi/access/logout');}}}/>}
+      <div className={showHero?'main-content today-body':undefined}>
       {error&&<div className="message"><InlineNotification kind="error" title={error} lowContrast onCloseButtonClick={()=>setError('')}/></div>}
       {initialLoading?<div className="loading-state"><Loading withOverlay={false} description="Carregando treinos"/></div>:!data?<Tile className="empty-state"><h2>Não foi possível carregar o Workout</h2><p>Verifique a autenticação e sua conexão.</p><Button onClick={retry}>Tentar novamente</Button></Tile>:<>
         {page==='today'&&<>
-          <div className="page-heading today-heading"><p className="eyebrow">{formatDay(today,{weekday:'long',day:'numeric',month:'long'})}</p><h1>Bora treinar{data.user?.displayName ? ", "+data.user.displayName : ""}!</h1>{data.user&&<p className="muted account-line">{data.user.email} · <button type="button" className="text-action" onClick={()=>{if(window.confirm('Sair do Workout?')){setData(null);window.location.assign('/cdn-cgi/access/logout');}}}>Sair</button></p>}</div>
           <Grid fullWidth className="workspace-grid today-grid">
           <Column sm={4} md={8} lg={6} className="workspace-column today-overview">
           <WeekStrip today={today} sessions={data.sessions} onDay={chooseDay}/>
@@ -215,6 +263,7 @@ function App(){
         {page==='active'&&!active&&<Tile className="empty-state"><h3>Nenhum treino em andamento</h3><Button onClick={()=>go('today')}>Voltar para hoje</Button></Tile>}
         {page==='detail'&&detail&&<><div className="subnav"><IconButton label="Voltar ao histórico" onClick={()=>go('history')}><ArrowLeft/></IconButton><StatusLabel session={detail}/></div><div className="page-heading"><p className="eyebrow">{formatDay(detail.day)}</p><h1>{detail.name}</h1><p className="muted">{detail.checked.length} de {exerciseCount(detail.groups)} exercícios marcados</p></div><ExerciseList session={detail} interactive={false} busy={false}/></>}
       </>}
+      </div>
     </main>
     {!activePage&&<Navigation page={page} onNavigate={navigate} className="bottom-nav"/>}
   </div></GlobalTheme>;

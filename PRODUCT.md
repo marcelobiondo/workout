@@ -9,7 +9,7 @@
 - Treino ativo: iniciar automaticamente registra data/local, exibe a ficha e permite um check por exercício. Concluir finaliza mesmo com exercícios pendentes (com confirmação).
 - Histórico: calendário mensal, dias com identificadores coloridos das fichas, estado de atividade e detalhe de exercícios. Alterações a fichas não reescrevem sessões.
 - Contas privadas: e-mails previamente autorizados, fichas, cargas, imagens e histórico separados por usuário.
-- Preferências: modo claro e escuro; instalação PWA.
+- Preferências: modo claro e escuro; foto de capa personalizada por conta, com imagem padrão de academia; instalação PWA.
 - Uma ficha pode ser utilizada qualquer dia e várias vezes. Uma sessão pode ser retomada ao reabrir. Apenas uma sessão ativa por usuário.
 
 ## Fora do escopo inicial

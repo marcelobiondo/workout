@@ -243,3 +243,77 @@ button:disabled { cursor:not-allowed; }
     min-width: 0;
   }
 }
+
+// The home cover extends behind the sticky header; other screens retain the
+// original solid Carbon shell. Only the exact top of Today uses overlay mode.
+.app-shell { --app-header-height:calc(65px + env(safe-area-inset-top,0px)); }
+:root, html[data-theme=g100] { --hero-bg-rgb:22 22 22; }
+html[data-theme=g10] { --hero-bg-rgb:244 244 244; }
+.app-header { transition:background-color 140ms ease, border-color 140ms ease; }
+.app-header.header-over-hero { background-color:transparent; border-bottom-color:transparent; }
+.header-over-hero .wordmark,
+.header-over-hero .icon-button,
+.header-over-hero .desktop-nav button { color:#fff; }
+.header-over-hero .brand-mark span { background:#78a9ff; }
+.header-over-hero .brand-period { color:#78a9ff; }
+.header-over-hero .desktop-nav button.nav-selected {
+  color:#fff; background:transparent; border-bottom-color:#78a9ff;
+}
+.header-over-hero .desktop-nav button:hover,
+.header-over-hero .icon-button:hover:not(:disabled) { background:rgb(0 0 0 / 0.28); }
+.main-content.today-with-hero { max-width:none; padding:0; }
+.today-hero {
+  position:relative;
+  isolation:isolate;
+  display:flex;
+  flex-direction:column;
+  margin-top:calc(-1 * var(--app-header-height));
+  min-height:calc(348px + env(safe-area-inset-top,0px));
+  padding-top:var(--app-header-height);
+  background:var(--workout-shell-bg);
+  overflow:hidden;
+}
+.hero-photo {
+  position:absolute; inset:0; width:100%; height:100%; object-fit:cover;
+  object-position:center 42%; z-index:-2;
+}
+.today-hero::after {
+  content:""; position:absolute; inset:0; z-index:-1; pointer-events:none;
+  background:
+    linear-gradient(to bottom,rgb(0 0 0 / 0.72),rgb(0 0 0 / 0.38) 68px,transparent 150px),
+    linear-gradient(to top,var(--workout-shell-bg) 0%,rgb(var(--hero-bg-rgb) / 0.98) 20%,rgb(var(--hero-bg-rgb) / 0.88) 36%,rgb(var(--hero-bg-rgb) / 0.42) 54%,transparent 77%);
+}
+.hero-inner {
+  flex:1; width:100%; max-width:800px; margin:0 auto;
+  display:flex; flex-direction:column; justify-content:space-between;
+  padding:12px 20px 0; gap:80px;
+}
+.hero-photo-actions {
+  display:flex; justify-content:flex-end; align-items:center; flex-wrap:wrap; gap:8px;
+}
+.hero-photo-button {
+  display:inline-flex; align-items:center; gap:8px; min-height:44px;
+  padding:8px 12px; background:rgb(22 22 22 / 0.8); color:#fff;
+  border:1px solid rgb(255 255 255 / 0.5); font-size:13px;
+}
+.hero-photo-button:hover:not(:disabled) { background:#161616; }
+.hero-photo-button:disabled { opacity:.7; }
+.today-hero .today-heading {margin:0; min-width:0;}
+.today-hero .today-heading h1 { overflow-wrap:anywhere; }
+.hero-error {font-size:14px;color:var(--cds-support-error);}
+.today-with-hero .today-body {padding-top:24px;}
+@include carbon-breakpoint.breakpoint(md) {
+  .hero-inner {padding-inline:32px;}
+  .today-hero {min-height:380px;}
+}
+@include carbon-breakpoint.breakpoint(lg) {
+  .hero-inner {max-width:1440px; gap:100px;}
+  .today-hero {min-height:410px;}
+  .today-with-hero .today-body {padding-top:32px;}
+}
+@media(max-width:360px) {
+  .hero-inner {padding-inline:12px;gap:60px;}
+}
+@media(prefers-reduced-motion:reduce) {
+  .app-header {transition:none;}
+}

@@ -153,3 +153,36 @@ test('migration preserves previous owner data and isolates every account resourc
   assert.equal((await call(db,'/api/bootstrap')).data.sessions.length,1);
   sqlite.close();
 });
+
+test('each account can upload, replace and reset its own cover without touching exercise photos',async()=>{
+  const {db,sqlite}=makeDb();
+  const a={mime:'image/png',data:'iVBORw0KGgo='},b={mime:'image/jpeg',data:'/9j/2Q=='};
+  const asSecond=(path:string,method='GET',data?:unknown)=>call(db,path,method,data,base,second);
+  assert.equal((await call(db,'/api/bootstrap')).data.coverVersion,null);
+  assert.equal((await call(db,'/api/cover')).status,404);
+  assert.equal((await call(db,'/api/cover','PUT',a,'https://example.com')).status,403);
+  assert.equal((await call(db,'/api/cover','PUT',{mime:'image/jpeg',data:'YWJj'})).status,400);
+  const exercisePhoto=await call(db,'/api/photos','POST',a);
+  const cover=await call(db,'/api/cover','PUT',a);
+  assert.equal(cover.status,200);
+  assert.equal((await call(db,'/api/bootstrap')).data.coverVersion,cover.data.version);
+  assert.equal((await asSecond('/api/bootstrap')).data.coverVersion,null);
+  assert.equal((await asSecond('/api/cover')).status,404);
+  assert.equal((await asSecond('/api/cover','PUT',{...b,owner_key:owner.key})).status,200);
+  const getCover=(identity=owner)=>handleApi(new Request(base+'/api/cover'),{DB:db},identity);
+  const first=await getCover(),other=await getCover(second);
+  assert.equal(first.headers.get('content-type'),'image/png');
+  assert.equal(first.headers.get('cache-control'),'private, no-store');
+  assert.equal(other.headers.get('content-type'),'image/jpeg');
+  assert.deepEqual(Buffer.from(await first.arrayBuffer()),Buffer.from(a.data,'base64'));
+  assert.deepEqual(Buffer.from(await other.arrayBuffer()),Buffer.from(b.data,'base64'));
+  assert.equal((await call(db,'/api/cover','PUT',b)).status,200);
+  assert.equal((await getCover()).headers.get('content-type'),'image/jpeg');
+  assert.equal(sqlite.prepare("SELECT count(*) AS count FROM photos WHERE id LIKE 'cover:%'").get()?.count,2);
+  assert.equal((await call(db,'/api/cover','DELETE')).status,200);
+  assert.equal((await call(db,'/api/bootstrap')).data.coverVersion,null);
+  assert.equal((await getCover()).status,404);
+  assert.equal((await getCover(second)).status,200);
+  assert.equal((await handleApi(new Request(base+'/api/photos/'+exercisePhoto.data.id),{DB:db},owner)).status,200);
+  sqlite.close();
+});
