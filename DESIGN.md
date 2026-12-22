@@ -35,3 +35,6 @@ Wordmark Workout com ponto azul, três barras inclinadas. Ícones PWA PNG de 192
 - `src/design-system/patterns.tsx`: componentes reais do produto, reutilizados nas stories. `SettingsDrawer.tsx` contém a drawer modal de preferências, com foco contido, Escape e fechamento por backdrop. As stories usam apenas fixtures fictícias, sem requisições de API ou dados pessoais.
 - `src/design-system/stories/`: catálogo de foundations, componentes Carbon e patterns do Workout. Alternar Gray 10/100 pelo seletor Tema.
 - `npm run storybook`: ambiente de trabalho local. `npm run build-storybook`: catálogo estático. O build de produção inclui o catálogo em `dist/storybook`.
+
+### Enquadramento das capas
+O padrão **CoverFramingDialog** permite movimentar a foto com toque/mouse, ajustar zoom de 100% a 300%, usar controles de posição acessíveis pelo teclado e restaurar o enquadramento inicial. O preview aproxima a proporção e o degradê do hero em cada breakpoint. O ponto focal e o zoom são normalizados e reaplicados no hero e nas prévias; não há recorte destrutivo. O modal utiliza os tokens, botões e sliders Carbon e o raio local de 8 px.

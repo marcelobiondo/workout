@@ -1,3 +1,4 @@
+import {DEFAULT_COVER_FRAMING,isCoverFraming,type CoverFraming} from '../src/cover-framing.ts';
 import { COLORS, isWorkoutColor, MUSCLES, dateKey, DEFAULT_REST_SECONDS, MAX_REST_SECONDS, changeExerciseCheck, type Group, type Draft, type Template, type Session, type Exercise } from '../src/model.ts';
 
 export interface Statement {
@@ -63,7 +64,7 @@ export function validateDraft(v:unknown):Draft {
   if(typeof restSeconds!=='number'||!Number.isInteger(restSeconds)||restSeconds<0||restSeconds>MAX_REST_SECONDS)return invalid('Informe um descanso de 0 a 600 segundos.');
   return {name,color,groups,restSeconds};
 }
-type Row={id:string;name:string;color:string;groups_json:string;created_at:string;updated_at:string;template_id:string;day:string;started_at:string;finished_at:string|null;status:Session['status'];cover_version?:string|null};
+type Row={id:string;name:string;color:string;groups_json:string;created_at:string;updated_at:string;template_id:string;day:string;started_at:string;finished_at:string|null;status:Session['status'];cover_version?:string|null;cover_framing?:string|null};
 type CheckRow={session_id:string;exercise_id:string};
 // Versioned JSON payloads keep existing D1 records and legacy check rows readable.
 type WorkoutPayload={groups:Group[];restSeconds:number;checked?:string[];checkedSets?:Record<string,number[]>};
@@ -72,9 +73,22 @@ function readWorkout(raw:string):WorkoutPayload {
   return Array.isArray(value)?{groups:value,restSeconds:DEFAULT_REST_SECONDS}:value;
 }
 const writeTemplate=(draft:Draft)=>JSON.stringify({groups:draft.groups,restSeconds:draft.restSeconds??DEFAULT_REST_SECONDS});
-const toTemplate=(r:Row):Template=>{const {groups,restSeconds}=readWorkout(r.groups_json);return {id:r.id,name:r.name,color:r.color,groups,restSeconds,createdAt:r.created_at,updatedAt:r.updated_at,coverVersion:r.cover_version??null};};
-const toSession=(r:Row,checks:CheckRow[]):Session=>{const {groups,restSeconds,checked,checkedSets}=readWorkout(r.groups_json);return {id:r.id,templateId:r.template_id,name:r.name,color:r.color,groups,restSeconds,day:r.day,startedAt:r.started_at,finishedAt:r.finished_at,status:r.status,checked:checked??checks.filter(c=>c.session_id===r.id).map(c=>c.exercise_id),checkedSets:checkedSets??{},coverVersion:r.cover_version??null};};
-async function getSessionRecord(db:Database,id:string,owner:string) {const row=await db.prepare("SELECT s.*,p.created_at AS cover_version FROM sessions s LEFT JOIN photos p ON p.id='template-cover:'||s.template_id AND p.owner_key=s.owner_key WHERE s.id = ? AND s.owner_key = ?").bind(id,owner).first<Row>();if(!row)throw new HttpError(404,'Treino não encontrado.');const checks=await db.prepare('SELECT c.session_id,c.exercise_id FROM session_checks c JOIN sessions s ON s.id=c.session_id WHERE c.session_id = ? AND s.owner_key = ?').bind(id,owner).all<CheckRow>();return {row,workout:toSession(row,checks.results)};}
+// Cover records may contain legacy raw base64 or a versioned JSON envelope.
+const coverFramingColumn=(alias:string)=>`CASE WHEN json_valid(${alias}.data) THEN json_extract(${alias}.data,'$.framing') ELSE NULL END AS cover_framing`;
+function readFraming(raw?:string|null):CoverFraming {
+  if(raw)try{const value=JSON.parse(raw);if(isCoverFraming(value))return value;}catch{/* legacy fallback */}
+  return DEFAULT_COVER_FRAMING;
+}
+function validateFraming(value:unknown):CoverFraming {
+  if(!isCoverFraming(value))return invalid('Enquadramento da imagem inválido.');
+  return {x:value.x,y:value.y,zoom:value.zoom};
+}
+const encodeCover=(data:string,framing:CoverFraming)=>JSON.stringify({version:1,image:data,framing});
+// Update only metadata, leaving the stored image bytes intact, including legacy records.
+const reframeSql="CASE WHEN json_valid(data) THEN json_set(data,'$.framing',json(?)) ELSE json_object('version',1,'image',data,'framing',json(?)) END";
+const toTemplate=(r:Row):Template=>{const {groups,restSeconds}=readWorkout(r.groups_json);return {id:r.id,name:r.name,color:r.color,groups,restSeconds,createdAt:r.created_at,updatedAt:r.updated_at,coverVersion:r.cover_version??null,coverFraming:readFraming(r.cover_framing)};};
+const toSession=(r:Row,checks:CheckRow[]):Session=>{const {groups,restSeconds,checked,checkedSets}=readWorkout(r.groups_json);return {id:r.id,templateId:r.template_id,name:r.name,color:r.color,groups,restSeconds,day:r.day,startedAt:r.started_at,finishedAt:r.finished_at,status:r.status,checked:checked??checks.filter(c=>c.session_id===r.id).map(c=>c.exercise_id),checkedSets:checkedSets??{},coverVersion:r.cover_version??null,coverFraming:readFraming(r.cover_framing)};};
+async function getSessionRecord(db:Database,id:string,owner:string) {const row=await db.prepare(`SELECT s.*,p.created_at AS cover_version,${coverFramingColumn("p")} FROM sessions s LEFT JOIN photos p ON p.id='template-cover:'||s.template_id AND p.owner_key=s.owner_key WHERE s.id = ? AND s.owner_key = ?`).bind(id,owner).first<Row>();if(!row)throw new HttpError(404,'Treino não encontrado.');const checks=await db.prepare('SELECT c.session_id,c.exercise_id FROM session_checks c JOIN sessions s ON s.id=c.session_id WHERE c.session_id = ? AND s.owner_key = ?').bind(id,owner).all<CheckRow>();return {row,workout:toSession(row,checks.results)};}
 async function getSession(db:Database,id:string,owner:string){return (await getSessionRecord(db,id,owner)).workout;}
 async function checkPhotoIds(db:Database,draft:Draft,owner:string) {for(const id of new Set(draft.groups.flatMap(g=>g.exercises.map(e=>e.photoId).filter(Boolean)))){if(!await db.prepare('SELECT id FROM photos WHERE id = ? AND owner_key = ?').bind(id,owner).first())throw new HttpError(400,'Imagem não encontrada.');}}
 const PATH_ID='([0-9a-f-]{36})';
@@ -96,17 +110,25 @@ function validateImage(b:Record<string,unknown>) {
 // Save covers atomically with the template. Cover keys cannot be exercise photo UUIDs.
 function templateCoverMutation(db:Database,id:string,owner:string,raw:Record<string,unknown>,now:string,creating:boolean):Statement|null {
   const key=templateCoverKey(id);
+  const framing=raw.coverFraming===undefined?undefined:validateFraming(raw.coverFraming);
   if(raw.coverChange===null){
     if(creating)return null;
     return db.prepare('DELETE FROM photos WHERE id=? AND owner_key=? AND EXISTS(SELECT 1 FROM templates WHERE id=? AND owner_key=? AND archived_at IS NULL)').bind(key,owner,id,owner);
   }
   if(raw.coverChange!==undefined){
     const {mime,data}=validateImage({mime:'image/jpeg',data:raw.coverChange});
-    return db.prepare('INSERT INTO photos(id,mime,data,created_at,owner_key) SELECT ?,?,?,?,owner_key FROM templates WHERE id=? AND owner_key=? AND archived_at IS NULL ON CONFLICT(id) DO UPDATE SET mime=excluded.mime,data=excluded.data,created_at=excluded.created_at WHERE photos.owner_key=excluded.owner_key').bind(key,mime,data,now,id,owner);
+    return db.prepare('INSERT INTO photos(id,mime,data,created_at,owner_key) SELECT ?,?,?,?,owner_key FROM templates WHERE id=? AND owner_key=? AND archived_at IS NULL ON CONFLICT(id) DO UPDATE SET mime=excluded.mime,data=excluded.data,created_at=excluded.created_at WHERE photos.owner_key=excluded.owner_key').bind(key,mime,framing?encodeCover(data,framing):data,now,id,owner);
   }
   if(creating&&raw.copyCoverFrom!==undefined){
     const source=ensureId(raw.copyCoverFrom);
-    return db.prepare('INSERT INTO photos(id,mime,data,created_at,owner_key) SELECT ?,p.mime,p.data,?,p.owner_key FROM photos p JOIN templates t ON t.id=? AND t.owner_key=p.owner_key AND t.archived_at IS NULL WHERE p.id=? AND p.owner_key=?').bind(key,now,source,templateCoverKey(source),owner);
+    // Duplicate the original including framing; an explicitly edited framing overrides it.
+    const data=framing?"CASE WHEN json_valid(p.data) THEN json_set(p.data,'$.framing',json(?)) ELSE json_object('version',1,'image',p.data,'framing',json(?)) END":"p.data";
+    const args=framing?[JSON.stringify(framing),JSON.stringify(framing)]:[];
+    return db.prepare(`INSERT INTO photos(id,mime,data,created_at,owner_key) SELECT ?,p.mime,${data},?,p.owner_key FROM photos p JOIN templates t ON t.id=? AND t.owner_key=p.owner_key AND t.archived_at IS NULL WHERE p.id=? AND p.owner_key=?`).bind(key,...args,now,source,templateCoverKey(source),owner);
+  }
+  if(!creating&&framing){
+    const encoded=JSON.stringify(framing);
+    return db.prepare(`UPDATE photos SET data=${reframeSql} WHERE id=? AND owner_key=? AND EXISTS(SELECT 1 FROM templates WHERE id=? AND owner_key=? AND archived_at IS NULL)`).bind(encoded,encoded,key,owner,id,owner);
   }
   return null;
 }
@@ -117,7 +139,8 @@ async function saveTemplate(db:Database,statement:Statement,cover:Statement|null
 }
 function photoResponse(row:{mime:string;data:string}|null) {
   if(!row)throw new HttpError(404,'Imagem não encontrada.');
-  return new Response(Uint8Array.from(atob(row.data),c=>c.charCodeAt(0)),{headers:{'content-type':row.mime,'cache-control':'private, no-store','x-content-type-options':'nosniff'}});
+  const data=row.data.startsWith('{')?JSON.parse(row.data).image:row.data;
+  return new Response(Uint8Array.from(atob(data),c=>c.charCodeAt(0)),{headers:{'content-type':row.mime,'cache-control':'private, no-store','x-content-type-options':'nosniff'}});
 }
 export async function handleApi(req:Request,env:Env,identity:Identity):Promise<Response> {
   const owner=identity.key,db=env.DB,url=new URL(req.url), path=url.pathname,method=req.method;
@@ -126,13 +149,13 @@ export async function handleApi(req:Request,env:Env,identity:Identity):Promise<R
     if(path==='/api/bootstrap'&&method==='GET') {
       // Only return the authenticated account’s own records.
       const [templates,sessions,checks,cover]=await Promise.all([
-        db.prepare('SELECT t.*,p.created_at AS cover_version FROM templates t LEFT JOIN photos p ON p.id=\'template-cover:\'||t.id AND p.owner_key=t.owner_key WHERE t.owner_key = ? AND t.archived_at IS NULL ORDER BY t.created_at, t.id').bind(owner).all<Row>(),
-        db.prepare("SELECT s.*,p.created_at AS cover_version FROM sessions s LEFT JOIN photos p ON p.id='template-cover:'||s.template_id AND p.owner_key=s.owner_key WHERE s.owner_key = ? AND s.status != 'cancelled' ORDER BY s.started_at DESC").bind(owner).all<Row>(),
+        db.prepare(`SELECT t.*,p.created_at AS cover_version,${coverFramingColumn('p')} FROM templates t LEFT JOIN photos p ON p.id='template-cover:'||t.id AND p.owner_key=t.owner_key WHERE t.owner_key = ? AND t.archived_at IS NULL ORDER BY t.created_at, t.id`).bind(owner).all<Row>(),
+        db.prepare(`SELECT s.*,p.created_at AS cover_version,${coverFramingColumn('p')} FROM sessions s LEFT JOIN photos p ON p.id='template-cover:'||s.template_id AND p.owner_key=s.owner_key WHERE s.owner_key = ? AND s.status != 'cancelled' ORDER BY s.started_at DESC`).bind(owner).all<Row>(),
         db.prepare("SELECT c.session_id,c.exercise_id FROM session_checks c JOIN sessions s ON s.id=c.session_id WHERE s.owner_key = ? AND s.status!='cancelled'").bind(owner).all<CheckRow>(),
-        db.prepare('SELECT created_at FROM photos WHERE id=? AND owner_key=?').bind(coverKey(owner),owner).first<{created_at:string}>()
+        db.prepare(`SELECT p.created_at,${coverFramingColumn('p')} FROM photos p WHERE p.id=? AND p.owner_key=?`).bind(coverKey(owner),owner).first<{created_at:string;cover_framing:string|null}>()
       ]);
       const mapped=sessions.results.map(r=>toSession(r,checks.results));
-      return json({user:{email:identity.email,displayName:identity.displayName},coverVersion:cover?.created_at??null,templates:templates.results.map(toTemplate),sessions:mapped,today:dateKey(),active:mapped.find(s=>s.status==='active')??null});
+      return json({user:{email:identity.email,displayName:identity.displayName},coverVersion:cover?.created_at??null,coverFraming:readFraming(cover?.cover_framing),templates:templates.results.map(toTemplate),sessions:mapped,today:dateKey(),active:mapped.find(s=>s.status==='active')??null});
     }
     if(path==='/api/templates'&&method==='POST') {
       const raw=await body(req,500_000),draft=validateDraft(raw);await checkPhotoIds(db,draft,owner);
@@ -205,13 +228,21 @@ export async function handleApi(req:Request,env:Env,identity:Identity):Promise<R
       return json(await getSession(db,id,owner));
     }
     if(path==='/api/cover'&&method==='PUT') {
-      const {mime,data}=await imageBody(req);
+      const raw=await body(req,350_000),{mime,data}=validateImage(raw);
+      const framing=raw.framing===undefined?DEFAULT_COVER_FRAMING:validateFraming(raw.framing);
       const version=new Date().toISOString();
       // A reserved non-UUID photo key separates cover images from exercise photos.
       // Identity comes exclusively from the authenticated session.
       await db.prepare('INSERT INTO photos(id,mime,data,created_at,owner_key) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET mime=excluded.mime,data=excluded.data,created_at=excluded.created_at WHERE photos.owner_key=excluded.owner_key')
-        .bind(coverKey(owner),mime,data,version,owner).run();
-      return json({version});
+        .bind(coverKey(owner),mime,raw.framing===undefined?data:encodeCover(data,framing),version,owner).run();
+      return json({version,framing});
+    }
+    if(path==='/api/cover'&&method==='PATCH') {
+      const raw=await body(req,2048),framing=validateFraming(raw.framing),encoded=JSON.stringify(framing);
+      const version=str(raw.version,100,'Versão da imagem inválida.');
+      const result=await db.prepare(`UPDATE photos SET data=${reframeSql} WHERE id=? AND owner_key=? AND created_at=?`).bind(encoded,encoded,coverKey(owner),owner,version).run();
+      if(!result.meta.changes)throw new HttpError(409,'A imagem foi alterada. Recarregue o app e tente novamente.');
+      return json({version,framing});
     }
     if(path==='/api/cover'&&method==='DELETE') {
       await db.prepare('DELETE FROM photos WHERE id=? AND owner_key=?').bind(coverKey(owner),owner).run();

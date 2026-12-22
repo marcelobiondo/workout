@@ -1,3 +1,4 @@
+import type {CoverFraming} from './cover-framing.ts';
 import type {Bootstrap, Draft, Session} from './model.ts';
 
 async function request<T>(path:string,options:RequestInit={}):Promise<T>{
@@ -20,7 +21,8 @@ export const api={
   finish:(id:string)=>post<Session>('/api/sessions/'+id+'/finish'),
   cancel:(id:string)=>post<Session>('/api/sessions/'+id+'/cancel'),
   photo:(mime:string,data:string)=>post<{id:string}>('/api/photos',{mime,data}),
-  cover:(data:string)=>request<{version:string}>('/api/cover',{method:'PUT',body:JSON.stringify({mime:'image/jpeg',data})}),
+  cover:(data:string,framing?:CoverFraming)=>request<{version:string;framing:CoverFraming}>('/api/cover',{method:'PUT',body:JSON.stringify({mime:'image/jpeg',data,framing})}),
+  reframeCover:(version:string,framing:CoverFraming)=>request<{version:string;framing:CoverFraming}>('/api/cover',{method:'PATCH',body:JSON.stringify({version,framing})}),
   resetCover:()=>request<{version:null}>('/api/cover',{method:'DELETE'})
 };
 async function jpegData(file:File,maxEdge:number) {

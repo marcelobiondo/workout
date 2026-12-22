@@ -1,17 +1,19 @@
 import {useEffect,useRef,useState,type CSSProperties,type FormEvent,type ReactNode} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Button,Checkbox,Column,GlobalTheme,Grid,InlineNotification,Loading,Select,SelectItem,TextInput,Tile} from '@carbon/react';
-import {Add,ArrowLeft,ArrowRight,Calendar,Checkmark,ChevronLeft,ChevronRight,Edit,Home,Image as ImageIcon,List, Menu,TrashCan,Copy,ArrowUp,ArrowDown} from '@carbon/react/icons';
-import {api,uploadPhoto,uploadCover,prepareWorkoutCover} from './client.ts';
+import {Add,ArrowLeft,ArrowRight,Calendar,Checkmark,ChevronLeft,ChevronRight,Edit,Home,Image as ImageIcon,List, Menu,TrashCan,Copy,ArrowUp,ArrowDown,Crop} from '@carbon/react/icons';
+import {api,uploadPhoto,prepareWorkoutCover} from './client.ts';
 import {addDays,CATALOG,COLORS,dateKey,DEFAULT_REST_SECONDS,MAX_REST_SECONDS,dayDiff,defaultWorkoutCover,exerciseCount,formatDay,labelDays,MUSCLES,newExercise,uid,weightLabel,type Bootstrap,type Draft,type Exercise,type Group,type Session,type Template} from './model.ts';
 import './styles.scss';
+import {DEFAULT_COVER_FRAMING,type CoverFraming} from './cover-framing.ts';
+import {CoverFramingDialog} from './design-system/CoverFramingDialog.tsx';
 import {WorkoutColorPicker} from './design-system/WorkoutColorPicker.tsx';
 import {clearRestTimer} from './design-system/RestTimer.tsx';
 import {SettingsDrawer,homeCoverUrl,DEFAULT_HOME_COVER} from './design-system/SettingsDrawer.tsx';
 
 import {Active,ExerciseList,History,IconButton,lastCompleted,NAV,Navigation,Photo,SectionHeading,StatusLabel,templateCoverUrl,WeekStrip,WorkoutCard,WorkoutCoverImage,WorkoutHero,type Page} from './design-system/patterns.tsx';
 
-type EditorCover={id:string;version:string}|null;
+type EditorCover={id:string;version:string;framing?:CoverFraming}|null;
 const emptyDraft=(index:number):Draft=>({newId:uid(),name:'',color:COLORS[index%COLORS.length],groups:[],restSeconds:DEFAULT_REST_SECONDS});
 
 function DraftEditor({initial,initialCover,templates,editId,busy,onSave,onBack}:{initial:Draft;initialCover:EditorCover;templates:Template[];editId:string|null;busy:boolean;onSave:(d:Draft)=>void;onBack:()=>void}){
@@ -22,9 +24,17 @@ function DraftEditor({initial,initialCover,templates,editId,busy,onSave,onBack}:
   const [error,setError]=useState('');
   const [upload,setUpload]=useState<string|null>(null);
   const coverInput=useRef<HTMLInputElement>(null);
+  const [coverAdjust,setCoverAdjust]=useState<{src:string;encoded?:string;initial?:CoverFraming}|null>(null);
+  const chooseCover=async(file:File)=>{
+    setUpload('cover');setError('');
+    try{const encoded=await prepareWorkoutCover(file);setCoverAdjust({src:'data:image/jpeg;base64,'+encoded,encoded,initial:DEFAULT_COVER_FRAMING});}
+    catch(err){setError((err as Error).message);}
+    finally{setUpload(null);}
+  };
   const fallback=defaultWorkoutCover(editId??draft.newId??'');
   const customCover=typeof draft.coverChange==='string'||(draft.coverChange===undefined&&!!initialCover);
   const coverSrc=typeof draft.coverChange==='string'?'data:image/jpeg;base64,'+draft.coverChange:customCover&&initialCover?templateCoverUrl(initialCover.id,initialCover.version):fallback;
+  const coverFraming=customCover?(draft.coverFraming??initialCover?.framing??DEFAULT_COVER_FRAMING):DEFAULT_COVER_FRAMING;
   const dirty=JSON.stringify(draft)!==JSON.stringify(initial)||restInput!==String(initial.restSeconds??DEFAULT_REST_SECONDS);
   const patchGroup=(id:string,fn:(g:Group)=>Group)=>setDraft(d=>({...d,groups:d.groups.map(g=>g.id===id?fn(g):g)}));
   const patchExercise=(gid:string,eid:string,patch:Partial<Exercise>)=>patchGroup(gid,g=>({...g,exercises:g.exercises.map(e=>e.id===eid?{...e,...patch}:e)}));
@@ -42,13 +52,15 @@ function DraftEditor({initial,initialCover,templates,editId,busy,onSave,onBack}:
     <div className="editor-cover">
       <span className="field-label">Foto de capa</span>
       <div className="editor-cover-preview">
-        <WorkoutCoverImage src={coverSrc} fallback={fallback} className="editor-cover-image"/>
-        <div className="editor-cover-actions">
-          <input ref={coverInput} type="file" accept="image/*" hidden onChange={async e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';if(!file)return;setUpload('cover');setError('');try{const encoded=await prepareWorkoutCover(file);setDraft(d=>({...d,coverChange:encoded}));}catch(err){setError((err as Error).message);}finally{setUpload(null);}}}/>
-          {customCover&&<button type="button" className="hero-photo-button" disabled={busy||!!upload} onClick={()=>setDraft(d=>({...d,coverChange:null}))}>Restaurar padrão</button>}
-          <button type="button" className="hero-photo-button" disabled={busy||!!upload} onClick={()=>coverInput.current?.click()}><ImageIcon size={18}/>{upload==='cover'?'Processando…':customCover?'Trocar foto':'Adicionar foto'}</button>
-        </div>
+        <WorkoutCoverImage src={coverSrc} fallback={fallback} className="editor-cover-image" framing={coverFraming}/>
       </div>
+      <div className="editor-cover-controls">
+        <input ref={coverInput} type="file" accept="image/*" hidden onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';if(file)void chooseCover(file);}}/>
+        <Button size="md" kind="secondary" type="button" renderIcon={ImageIcon} disabled={busy||!!upload} onClick={()=>coverInput.current?.click()}>{upload==='cover'?'Processando…':customCover?'Trocar foto':'Adicionar foto'}</Button>
+        {customCover&&<Button size="md" kind="secondary" type="button" renderIcon={Crop} disabled={busy||!!upload} onClick={()=>setCoverAdjust({src:coverSrc,initial:coverFraming})}>Reposicionar</Button>}
+        {customCover&&<Button size="md" kind="ghost" type="button" disabled={busy||!!upload} onClick={()=>setDraft(d=>({...d,coverChange:null,coverFraming:undefined}))}>Restaurar padrão</Button>}
+      </div>
+      {coverAdjust&&<CoverFramingDialog src={coverAdjust.src} initial={coverAdjust.initial} variant="workout" onClose={()=>setCoverAdjust(null)} onApply={framing=>setDraft(d=>({...d,coverFraming:framing,...(coverAdjust.encoded?{coverChange:coverAdjust.encoded}:{})}))}/>}
     </div>
     <WorkoutColorPicker value={draft.color} onChange={color=>setDraft(d=>({...d,color}))}/>
     <div className="rest-setting"><TextInput id="rest-seconds" labelText="Descanso entre séries (segundos)" helperText="Use 0 para desativar o timer." type="number" inputMode="numeric" min="0" max={MAX_REST_SECONDS} step="1" required value={restInput} onChange={e=>setRestInput(e.target.value)}/></div>
@@ -75,9 +87,9 @@ function DraftEditor({initial,initialCover,templates,editId,busy,onSave,onBack}:
     <Button className="wide-button" type="submit" renderIcon={Checkmark} disabled={busy||!!upload}>{busy?'Salvando…':'Salvar ficha'}</Button>
   </form>;
 }
-function TodayHero({today,user,version,onLogout}:{today:string;user:Bootstrap['user'];version:string|null;onLogout:()=>void}){
+function TodayHero({today,user,version,framing,onLogout}:{today:string;user:Bootstrap['user'];version:string|null;framing?:CoverFraming;onLogout:()=>void}){
   return <section className="today-hero" aria-label="Saudação e foto de capa">
-    <WorkoutCoverImage src={homeCoverUrl(version)} fallback={DEFAULT_HOME_COVER} className="hero-photo"/>
+    <WorkoutCoverImage src={homeCoverUrl(version)} fallback={DEFAULT_HOME_COVER} className="hero-photo" framing={framing}/>
     <div className="hero-inner">
       <div className="page-heading today-heading">
         <p className="eyebrow">{formatDay(today,{weekday:'long',day:'numeric',month:'long'})}</p>
@@ -110,17 +122,22 @@ function App(){
   const retry=()=>{setInitialLoading(true);setError('');load().catch(e=>setError(e.message)).finally(()=>setInitialLoading(false));};
   useEffect(()=>{const restore=(event:PageTransitionEvent)=>{if(event.persisted)window.location.reload();};window.addEventListener('pageshow',restore);return()=>window.removeEventListener('pageshow',restore);},[]);
   useEffect(()=>{retry();const tick=()=>setLocalToday(dateKey());const timer=window.setInterval(tick,30000);document.addEventListener('visibilitychange',tick);return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',tick);};},[]);
-  const changeHomeCover=async(file:File)=>{
-    if(!data||coverBusy)return;
+  const changeHomeCover=async(encoded:string,framing:CoverFraming)=>{
+    if(!data||coverBusy)throw new Error('Aguarde o término da operação.');
     setCoverBusy(true);setCoverError('');
-    try{const result=await uploadCover(file);setData(d=>d?{...d,coverVersion:result.version}:d);}
-    catch(err){setCoverError((err as Error).message);}
+    try{const result=await api.cover(encoded,framing);setData(d=>d?{...d,coverVersion:result.version,coverFraming:result.framing}:d);}
+    finally{setCoverBusy(false);}
+  };
+  const repositionHomeCover=async(framing:CoverFraming)=>{
+    if(!data?.coverVersion||coverBusy)throw new Error('A imagem não está disponível.');
+    setCoverBusy(true);setCoverError('');
+    try{const result=await api.reframeCover(data.coverVersion,framing);setData(d=>d?{...d,coverFraming:result.framing}:d);}
     finally{setCoverBusy(false);}
   };
   const restoreHomeCover=async()=>{
     if(!data||coverBusy)return;
     setCoverBusy(true);setCoverError('');
-    try{await api.resetCover();setData(d=>d?{...d,coverVersion:null}:d);}
+    try{await api.resetCover();setData(d=>d?{...d,coverVersion:null,coverFraming:DEFAULT_COVER_FRAMING}:d);}
     catch(err){setCoverError((err as Error).message);}
     finally{setCoverBusy(false);}
   };
@@ -136,7 +153,7 @@ function App(){
   const go=(next:Page)=>{setError('');setPage(next);window.scrollTo({top:0,behavior:'auto'});setAtTop(window.scrollY<=2);};
   const edit=(template?:Template,copy=false)=>{
     setInitialDraft(template?{name:copy?template.name+' (cópia)':template.name,color:template.color,groups:structuredClone(template.groups),restSeconds:template.restSeconds??DEFAULT_REST_SECONDS,...(copy?{newId:uid(),...(template.coverVersion?{copyCoverFrom:template.id}:{})}:{})}:emptyDraft(data?.templates.length||0));
-    setInitialCover(template?.coverVersion?{id:template.id,version:template.coverVersion}:null);
+    setInitialCover(template?.coverVersion?{id:template.id,version:template.coverVersion,framing:template.coverFraming}:null);
     setEditId(copy?null:template?.id||null);setEditorKey(k=>k+1);go('editor');
   };
   const open=(session:Session)=>{if(session.status==='active'){go('active');}else{setDetailId(session.id);go('detail');}};
@@ -160,9 +177,9 @@ function App(){
   const header=<header className={'app-header'+(overHero?' header-over-hero':'')}><div className="header-inner"><button className="wordmark" onClick={()=>{if(page!=='editor'||window.confirm('Sair da edição?'))go('today');}} aria-label="Workout, início"><span className="brand-mark"><span/><span/><span/></span>workout<span className="brand-period">.</span></button>{!activePage&&<Navigation page={page} onNavigate={navigate} className="desktop-nav"/>}<button type="button" className="icon-button settings-menu-trigger" aria-label="Abrir menu" aria-haspopup="dialog" aria-expanded={settingsOpen} aria-controls="workout-settings" onClick={()=>setSettingsOpen(true)}><Menu size={24} aria-hidden="true"/></button></div></header>;
   return <GlobalTheme theme={theme}><div className="app-shell">
     {header}
-    <SettingsDrawer open={settingsOpen} onClose={()=>setSettingsOpen(false)} theme={theme} onTheme={setTheme} coverVersion={data?.coverVersion??null} coverAvailable={!!data&&!initialLoading} coverBusy={coverBusy} coverError={coverError} onUpload={file=>void changeHomeCover(file)} onRestore={()=>void restoreHomeCover()} />
+    <SettingsDrawer open={settingsOpen} onClose={()=>setSettingsOpen(false)} theme={theme} onTheme={setTheme} coverVersion={data?.coverVersion??null} coverAvailable={!!data&&!initialLoading} coverBusy={coverBusy} coverError={coverError} coverFraming={data?.coverFraming} onUpload={changeHomeCover} onReposition={repositionHomeCover} onRestore={()=>void restoreHomeCover()} />
     <main className={'main-content page-'+page+(activePage?' without-bottom-nav':'')+(showTodayHero?' today-with-hero':showWorkoutHero?' active-with-hero':'')} aria-busy={busy||initialLoading}>
-      {showTodayHero&&data&&<TodayHero key={data.user?.email} today={today} user={data.user} version={data.coverVersion??null} onLogout={()=>{if(window.confirm('Sair do Workout?')){setData(null);window.location.assign('/cdn-cgi/access/logout');}}}/>}
+      {showTodayHero&&data&&<TodayHero key={data.user?.email} today={today} user={data.user} version={data.coverVersion??null} framing={data.coverFraming} onLogout={()=>{if(window.confirm('Sair do Workout?')){setData(null);window.location.assign('/cdn-cgi/access/logout');}}}/>}
       {showWorkoutHero&&active&&<WorkoutHero session={active} back={()=>go('today')}/>}
       <div className={showTodayHero?'main-content today-body':showWorkoutHero?'main-content without-bottom-nav active-body':undefined}>
       {!settingsOpen&&coverError&&<div className="message"><InlineNotification kind="error" title="Não foi possível alterar a imagem da tela inicial" subtitle={coverError} lowContrast onCloseButtonClick={()=>setCoverError('')}/></div>}

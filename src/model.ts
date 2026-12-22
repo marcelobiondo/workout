@@ -1,3 +1,4 @@
+import type {CoverFraming} from './cover-framing.ts';
 export const TZ = 'America/Sao_Paulo';
 export const MUSCLES = ['Peito','Costas','Bíceps','Tríceps','Ombros','Quadríceps','Posterior de coxa','Glúteos','Adutores','Panturrilhas','Abdômen','Antebraços','Cardio','Outros'] as const;
 export const COLORS = ['#4589ff','#42be65','#be95ff','#ff832b','#ee5396','#3ddbd9','#f1c21b'] as const;
@@ -42,10 +43,10 @@ export const DEFAULT_REST_SECONDS=60;
 export const MAX_REST_SECONDS=600;
 export type Exercise = { id: string; name: string; weight: number | null; sets: number; reps: string; durationMinutes?:number; photoId?: string };
 export type Group = { id:string; name:string; exercises:Exercise[] };
-export type Template = { id:string; name:string; color:string; groups:Group[]; restSeconds?:number; createdAt:string; updatedAt:string; coverVersion?:string|null };
-export type Session = { id:string; templateId:string; name:string; color:string; groups:Group[]; day:string; startedAt:string; finishedAt:string|null; status:'active'|'completed'|'cancelled'; checked:string[]; checkedSets?:Record<string,number[]>; restSeconds?:number; coverVersion?:string|null };
-export type Bootstrap = { coverVersion?:string|null; user:{email:string;displayName:string}; templates:Template[]; sessions:Session[]; today:string; active:Session|null };
-export type Draft = Pick<Template,'name'|'color'|'groups'|'restSeconds'> & {newId?:string; coverChange?:string|null; copyCoverFrom?:string};
+export type Template = { id:string; name:string; color:string; groups:Group[]; restSeconds?:number; createdAt:string; updatedAt:string; coverVersion?:string|null; coverFraming?:CoverFraming };
+export type Session = { id:string; templateId:string; name:string; color:string; groups:Group[]; day:string; startedAt:string; finishedAt:string|null; status:'active'|'completed'|'cancelled'; checked:string[]; checkedSets?:Record<string,number[]>; restSeconds?:number; coverVersion?:string|null; coverFraming?:CoverFraming };
+export type Bootstrap = { coverVersion?:string|null; coverFraming?:CoverFraming; user:{email:string;displayName:string}; templates:Template[]; sessions:Session[]; today:string; active:Session|null };
+export type Draft = Pick<Template,'name'|'color'|'groups'|'restSeconds'> & {newId?:string; coverChange?:string|null; copyCoverFrom?:string; coverFraming?:CoverFraming};
 export const uid = () => crypto.randomUUID();
 export function dateKey(date = new Date()) {
   return new Intl.DateTimeFormat('en-CA',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit'}).format(date);

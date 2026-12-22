@@ -17,3 +17,5 @@ Prescrição automática, calendário obrigatório de treinos, registro individu
 
 ## Identidade visual
 Workout, interface Carbon com foco em legibilidade e interação de uma mão.
+
+- Capas personalizadas da Home e das fichas: ajuste de enquadramento antes de confirmar uma nova foto e reposicionamento posterior sem novo upload. O ajuste da ficha é aplicado ao salvar a ficha e acompanha sua foto ao duplicá-la.

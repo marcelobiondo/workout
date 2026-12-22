@@ -335,3 +335,59 @@ test('random color selects every alternative in the palette and preserves sessio
   assert.equal(loaded.active.color,original);
   sqlite.close();
 });
+
+test('home photo framing is account-scoped, backwards-compatible and preserves bytes',async()=>{
+  const {db,sqlite}=makeDb(),data='/9j/2Q==',framing={x:21,y:75,zoom:1.8};
+  const old=await call(db,'/api/cover','PUT',{mime:'image/jpeg',data});
+  const version=old.data.version;
+  assert.deepEqual((await call(db,'/api/bootstrap')).data.coverFraming,{x:50,y:42,zoom:1});
+  assert.equal((await call(db,'/api/cover','PATCH',{version,framing:{...framing,zoom:9}})).status,400);
+  assert.equal((await call(db,'/api/cover','PATCH',{version,framing},base,second)).status,409);
+  assert.equal((await call(db,'/api/cover','PATCH',{version:'wrong',framing})).status,409);
+  assert.equal((await call(db,'/api/cover','PATCH',{version,framing},'https://other.test')).status,403);
+  assert.equal((await call(db,'/api/cover','PATCH',{version,framing})).status,200);
+  assert.deepEqual((await call(db,'/api/bootstrap')).data.coverFraming,framing);
+  const picture=await handleApi(new Request(base+'/api/cover'),{DB:db},owner);
+  assert.deepEqual(Buffer.from(await picture.arrayBuffer()),Buffer.from(data,'base64'));
+  const replacement={x:85,y:20,zoom:2};
+  assert.equal((await call(db,'/api/cover','PUT',{mime:'image/jpeg',data,framing:replacement})).status,200);
+  assert.deepEqual((await call(db,'/api/bootstrap')).data.coverFraming,replacement);
+  await call(db,'/api/cover','DELETE');
+  assert.deepEqual((await call(db,'/api/bootstrap')).data.coverFraming,{x:50,y:42,zoom:1});
+  sqlite.close();
+});
+
+test('ficha framing follows the current custom cover, supports copy and never changes image bytes',async()=>{
+  const {db,sqlite}=makeDb(),f=fixture(),data='/9j/2Q==',first={x:10,y:80,zoom:2},next={x:30,y:50,zoom:1.2};
+  const id=(await call(db,'/api/templates','POST',{...f,coverChange:data})).data.id;
+  const path='/api/templates/'+id;
+  assert.equal((await call(db,path,'PUT',{...f,coverFraming:{x:-1,y:20,zoom:1}})).status,400);
+  assert.equal((await call(db,path,'PUT',{...f,coverFraming:first},base,second)).status,404);
+  assert.equal((await call(db,path,'PUT',{...f,coverFraming:first})).status,200);
+  let state=(await call(db,'/api/bootstrap')).data;
+  assert.deepEqual(state.templates[0].coverFraming,first);
+  const session=(await call(db,'/api/sessions','POST',{templateId:id})).data;
+  assert.deepEqual(session.coverFraming,first);
+  const check=await call(db,'/api/sessions/'+session.id+'/check','POST',{exerciseId:f.groups[0].exercises[0].id,checked:true});
+  assert.deepEqual(check.data.coverFraming,first);
+  assert.equal((await call(db,path,'PUT',{...f,coverFraming:next})).status,200);
+  state=(await call(db,'/api/bootstrap')).data;
+  assert.deepEqual(state.active.coverFraming,next);
+  assert.deepEqual(state.active.checked,[f.groups[0].exercises[0].id]);
+  const duplicate=(await call(db,'/api/templates','POST',{...f,copyCoverFrom:id})).data.id;
+  const adjusted=(await call(db,'/api/templates','POST',{...f,copyCoverFrom:id,coverFraming:first})).data.id;
+  state=(await call(db,'/api/bootstrap')).data;
+  assert.deepEqual(state.templates.find((t:{id:string})=>t.id===duplicate).coverFraming,next);
+  assert.deepEqual(state.templates.find((t:{id:string})=>t.id===adjusted).coverFraming,first);
+  for(const tid of [id,duplicate,adjusted]){
+    const pic=await handleApi(new Request(base+'/api/templates/'+tid+'/cover'),{DB:db},owner);
+    assert.deepEqual(Buffer.from(await pic.arrayBuffer()),Buffer.from(data,'base64'));
+  }
+  const replacement=(await call(db,'/api/templates','POST',{...f,coverChange:data,coverFraming:next})).data.id;
+  state=(await call(db,'/api/bootstrap')).data;
+  assert.deepEqual(state.templates.find((t:{id:string})=>t.id===replacement).coverFraming,next);
+  await call(db,path,'PUT',{...f,coverChange:null});
+  state=(await call(db,'/api/bootstrap')).data;
+  assert.equal(state.templates.find((t:{id:string})=>t.id===id).coverVersion,null);
+  sqlite.close();
+});

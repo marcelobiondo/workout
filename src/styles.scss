@@ -391,3 +391,24 @@ button.exercise-photo:focus-visible {outline:2px solid var(--cds-focus);outline-
 .exercise-image-dialog-body .exercise-image-frame {max-width:min(100%,calc(100dvh - 170px));margin:0 auto;border-radius:var(--workout-radius);}
 .exercise-image-dialog-body .exercise-custom-image {display:block;max-width:100%;max-height:calc(100dvh - 140px);object-fit:contain;margin:0 auto;border-radius:var(--workout-radius);}
 .exercise-image-dialog-body .muted {margin-top:10px;text-align:center;}
+
+// Non-destructive cover framing: the preview shares the actual hero's transform
+// and overlay; pointer capture keeps dragging local to the image.
+.cover-framing-dialog {position:fixed;inset:0;margin:auto;width:min(94vw,680px);max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);overflow:auto;overscroll-behavior:contain;border:1px solid var(--cds-border-subtle);border-radius:var(--workout-radius,8px);padding:0;background:var(--cds-layer-01);color:var(--cds-text-primary);box-shadow:0 16px 64px rgb(0 0 0 / .28);}
+.cover-framing-dialog::backdrop {background:rgb(0 0 0 / .68);}
+.cover-framing-header {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 12px 8px 20px;}
+.cover-framing-header h2 {font-size:20px;font-weight:500;line-height:1.25;}
+.cover-framing-body {padding:0 16px 12px;}
+.cover-framing-body>p {margin:0 0 12px;}
+.cover-framing-preview {position:relative;width:100%;max-height:46dvh;overflow:hidden;isolation:isolate;background:var(--cds-layer-02);border-radius:var(--workout-radius,8px);touch-action:none;cursor:grab;user-select:none;}
+.cover-framing-preview.is-dragging {cursor:grabbing;}
+.cover-framing-preview img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;user-select:none;}
+.cover-framing-gradient {position:absolute;inset:0;pointer-events:none;background:linear-gradient(to bottom,rgb(0 0 0 / .65),transparent 42%),linear-gradient(to top,var(--workout-shell-bg),rgb(var(--hero-bg-rgb) / .88) 36%,rgb(var(--hero-bg-rgb) / .42) 54%,transparent 77%);}
+.cover-framing-fields {display:grid;gap:12px;margin:16px 0 8px;}
+.cover-framing-axis {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;}
+.cover-framing-fields .cds--slider-container,.cover-framing-fields .cds--slider {width:100%;min-width:0;}
+.cover-framing-actions {position:sticky;bottom:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:12px 16px 16px;background:var(--cds-layer-01);border-top:1px solid var(--cds-border-subtle);}
+.cover-framing-actions .cds--btn {width:100%;max-width:none;}
+.editor-cover-controls {display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;}
+.editor-cover-controls .cds--btn {flex:1;max-width:none;min-height:44px;}
+@media(max-width:380px){.cover-framing-axis {grid-template-columns:1fr;gap:8px;}.cover-framing-preview {max-height:36dvh;}}

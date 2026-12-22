@@ -1,3 +1,4 @@
+import {coverFramingStyle,type CoverFraming} from '../cover-framing.ts';
 import {useEffect,useState,type CSSProperties,type ReactNode} from 'react';
 import {Button,Checkbox,Column,Grid,Tile} from '@carbon/react';
 import {ArrowLeft,ArrowRight,Calendar,Checkmark,ChevronDown,ChevronUp,ChevronLeft,ChevronRight,Edit,Home,List} from '@carbon/react/icons';
@@ -135,13 +136,13 @@ export function Active({session,busy,onCheck,onFinish,onCancel}:{session:Session
   </>;
 }
 export const templateCoverUrl=(id:string,version:string)=>'/api/templates/'+id+'/cover?v='+encodeURIComponent(version);
-export function WorkoutCoverImage({src,fallback,className}:{src:string;fallback:string;className:string}){
-  return <img key={src} className={className} src={src} alt="" onError={e=>{if(!e.currentTarget.src.endsWith(fallback))e.currentTarget.src=fallback;}}/>;
+export function WorkoutCoverImage({src,fallback,className,framing}:{src:string;fallback:string;className:string;framing?:CoverFraming}){
+  return <img key={src} className={className} src={src} alt="" style={coverFramingStyle(framing)} onError={e=>{if(!e.currentTarget.src.endsWith(fallback))e.currentTarget.src=fallback;}}/>;
 }
 export function WorkoutHero({session,back}:{session:Session;back:()=>void}){
   const fallback=defaultWorkoutCover(session.templateId);
   return <section className="today-hero workout-hero" aria-label="Treino em andamento">
-    <WorkoutCoverImage className="hero-photo" src={session.coverVersion?templateCoverUrl(session.templateId,session.coverVersion):fallback} fallback={fallback}/>
+    <WorkoutCoverImage className="hero-photo" src={session.coverVersion?templateCoverUrl(session.templateId,session.coverVersion):fallback} fallback={fallback} framing={session.coverFraming}/>
     <div className="hero-inner">
       <div className="workout-hero-controls"><IconButton label="Voltar" onClick={back}><ArrowLeft size={22}/></IconButton><StatusLabel session={session}/></div>
       <div className="page-heading today-heading"><h1>{session.name}</h1><p className="muted">{groupsLabel(session.groups)}</p></div>
