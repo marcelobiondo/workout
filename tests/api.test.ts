@@ -15,7 +15,11 @@ function makeDb(migrate=true){
       let values:unknown[]=[];
       return {bind(...params:unknown[]){values=params;return this;},async first<T>(){return (sqlite.prepare(sql).get(...values as never[])??null) as T|null;},async all<T>(){return {results:sqlite.prepare(sql).all(...values as never[]) as T[]};},async run(){return {meta:{changes:Number(sqlite.prepare(sql).run(...values as never[]).changes)}};}};
     },
-    async batch(stmts){return Promise.all(stmts.map(s=>s.run()));}
+    async batch(stmts){
+      sqlite.exec('BEGIN');
+      try{const results=[];for(const stmt of stmts)results.push(await stmt.run());sqlite.exec('COMMIT');return results;}
+      catch(err){sqlite.exec('ROLLBACK');throw err;}
+    }
   };
   return {db,sqlite};
 }
@@ -389,5 +393,55 @@ test('ficha framing follows the current custom cover, supports copy and never ch
   await call(db,path,'PUT',{...f,coverChange:null});
   state=(await call(db,'/api/bootstrap')).data;
   assert.equal(state.templates.find((t:{id:string})=>t.id===id).coverVersion,null);
+  sqlite.close();
+});
+
+test('deleting a completed workout removes only that account’s session and its legacy check rows',async()=>{
+  const {db,sqlite}=makeDb(),f=fixture();
+  const id=(await call(db,'/api/templates','POST',f)).data.id;
+  const ex=f.groups[0].exercises[0].id;
+  const create=async()=>{const r=await call(db,'/api/sessions','POST',{templateId:id});assert.equal(r.status,201);return r.data.id;};
+  const first=await create();
+  assert.equal((await call(db,'/api/sessions/'+first,'DELETE')).status,409);
+  // A legacy check must not be deleted when the session is still active.
+  sqlite.prepare('INSERT INTO session_checks VALUES(?,?)').run(first,ex);
+  assert.equal((await call(db,'/api/sessions/'+first,'DELETE')).status,409);
+  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM session_checks WHERE session_id=?').get(first)?.n,1);
+  await call(db,'/api/sessions/'+first+'/finish','POST',{});
+  const latest=await create();
+  await call(db,'/api/sessions/'+latest+'/check','POST',{exerciseId:ex,checked:true});
+  await call(db,'/api/sessions/'+latest+'/finish','POST',{});
+  sqlite.prepare('INSERT INTO session_checks VALUES(?,?)').run(latest,ex);
+  const active=await create();
+  const secondTemplate=(await call(db,'/api/templates','POST',fixture(),base,second)).data.id;
+  const secondSession=(await call(db,'/api/sessions','POST',{templateId:secondTemplate},base,second)).data.id;
+  await call(db,'/api/sessions/'+secondSession+'/finish','POST',{},base,second);
+  assert.equal((await call(db,'/api/sessions/'+latest,'DELETE',undefined,base,second)).status,404);
+  assert.equal((await call(db,'/api/sessions/'+secondSession,'DELETE')).status,404);
+  assert.equal((await call(db,'/api/sessions/'+latest,'DELETE',undefined,'https://evil.test')).status,403);
+  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM session_checks WHERE session_id=?').get(latest)?.n,1);
+  const deleted=await call(db,'/api/sessions/'+latest,'DELETE');
+  assert.equal(deleted.status,200);assert.equal(deleted.data.id,latest);
+  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM sessions WHERE id=?').get(latest)?.n,0);
+  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM session_checks WHERE session_id=?').get(latest)?.n,0);
+  const state=(await call(db,'/api/bootstrap')).data;
+  assert.deepEqual(new Set(state.sessions.map((s:{id:string})=>s.id)),new Set([first,active]));
+  assert.equal(state.active.id,active);assert.equal(state.templates[0].id,id);
+  assert.deepEqual(state.templates[0].groups,f.groups);
+  assert.equal((await call(db,'/api/sessions/'+latest,'DELETE')).status,404);
+  assert.equal((await call(db,'/api/bootstrap','GET',undefined,base,second)).data.sessions[0].id,secondSession);
+  sqlite.close();
+});
+
+test('a failed session delete rolls back its legacy check deletion',async()=>{
+  const {db,sqlite}=makeDb(),f=fixture();
+  const template=(await call(db,'/api/templates','POST',f)).data.id;
+  const id=(await call(db,'/api/sessions','POST',{templateId:template})).data.id;
+  sqlite.prepare('INSERT INTO session_checks VALUES(?,?)').run(id,f.groups[0].exercises[0].id);
+  await call(db,'/api/sessions/'+id+'/finish','POST',{});
+  sqlite.exec("CREATE TRIGGER reject_session_delete BEFORE DELETE ON sessions BEGIN SELECT RAISE(ABORT,'simulated failure'); END;");
+  assert.equal((await call(db,'/api/sessions/'+id,'DELETE')).status,500);
+  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM session_checks WHERE session_id=?').get(id)?.n,1);
+  assert.equal((await call(db,'/api/bootstrap')).data.sessions[0].id,id);
   sqlite.close();
 });

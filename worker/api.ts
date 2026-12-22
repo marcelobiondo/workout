@@ -93,6 +93,7 @@ async function getSession(db:Database,id:string,owner:string){return (await getS
 async function checkPhotoIds(db:Database,draft:Draft,owner:string) {for(const id of new Set(draft.groups.flatMap(g=>g.exercises.map(e=>e.photoId).filter(Boolean)))){if(!await db.prepare('SELECT id FROM photos WHERE id = ? AND owner_key = ?').bind(id,owner).first())throw new HttpError(400,'Imagem não encontrada.');}}
 const PATH_ID='([0-9a-f-]{36})';
 const templatePath=new RegExp('^/api/templates/'+PATH_ID+'$','i');
+const sessionRecordPath=new RegExp('^/api/sessions/'+PATH_ID+'$','i');
 const sessionPath=new RegExp('^/api/sessions/'+PATH_ID+'/(check|finish|cancel)$','i');
 const templateCoverPath=new RegExp('^/api/templates/'+PATH_ID+'/cover$','i');
 const templateCoverKey=(id:string)=>'template-cover:'+id;
@@ -198,6 +199,22 @@ export async function handleApi(req:Request,env:Env,identity:Identity):Promise<R
         throw new HttpError(404,'Ficha não encontrada.');
       }
       return json(await getSession(db,id,owner),201);
+    }
+    const record=path.match(sessionRecordPath);
+    if(record&&method==='DELETE'){
+      const id=ensureId(record[1]);
+      // Delete legacy check rows and the completed session in one D1 transaction.
+      // Both statements independently scope the deletion to the authenticated owner.
+      const [,deleted]=await db.batch([
+        db.prepare("DELETE FROM session_checks WHERE session_id IN (SELECT id FROM sessions WHERE id=? AND owner_key=? AND status='completed')").bind(id,owner),
+        db.prepare("DELETE FROM sessions WHERE id=? AND owner_key=? AND status='completed'").bind(id,owner)
+      ]);
+      if(!(deleted as {meta:{changes?:number}}).meta.changes){
+        const existing=await db.prepare('SELECT status FROM sessions WHERE id=? AND owner_key=?').bind(id,owner).first<{status:Session['status']}>();
+        if(existing?.status==='active')throw new HttpError(409,'Finalize ou cancele o treino em andamento.');
+        throw new HttpError(404,'Treino concluído não encontrado.');
+      }
+      return json({id});
     }
     const session=path.match(sessionPath);
     if(session&&method==='POST') {

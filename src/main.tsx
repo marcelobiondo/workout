@@ -10,6 +10,9 @@ import {CoverFramingDialog} from './design-system/CoverFramingDialog.tsx';
 import {WorkoutColorPicker} from './design-system/WorkoutColorPicker.tsx';
 import {clearRestTimer} from './design-system/RestTimer.tsx';
 import {SettingsDrawer,homeCoverUrl,DEFAULT_HOME_COVER} from './design-system/SettingsDrawer.tsx';
+import {useLaunchMotion} from './design-system/useLaunchMotion.ts';
+import {WorkoutCompletion} from './design-system/WorkoutCompletion.tsx';
+import {DeleteSessionDialog} from './design-system/DeleteSessionDialog.tsx';
 
 import {Active,ExerciseList,History,IconButton,lastCompleted,NAV,Navigation,Photo,SectionHeading,StatusLabel,templateCoverUrl,WeekStrip,WorkoutCard,WorkoutCoverImage,WorkoutHero,type Page} from './design-system/patterns.tsx';
 
@@ -113,6 +116,7 @@ function App(){
     return()=>window.removeEventListener('scroll',onScroll);
   },[]);
   const [day,setDay]=useState(dateKey()),[detailId,setDetailId]=useState<string|null>(null);
+  const [deleteTarget,setDeleteTarget]=useState<Session|null>(null);
   const [editId,setEditId]=useState<string|null>(null),[initialDraft,setInitialDraft]=useState<Draft>(emptyDraft(0));
   const [editorKey,setEditorKey]=useState(0);
   const [initialCover,setInitialCover]=useState<EditorCover>(null);
@@ -143,6 +147,7 @@ function App(){
   };
   const today=localToday;
   const showTodayHero=page==='today'&&!!data&&!initialLoading;
+  const {homeIntro}=useLaunchMotion(initialLoading,showTodayHero);
   const showWorkoutHero=page==='active'&&!!data?.active&&!initialLoading;
   const showHero=showTodayHero||showWorkoutHero;
   const overHero=showHero&&atTop;
@@ -167,18 +172,27 @@ function App(){
     catch(err){setError((err as Error).message);return null;}
     finally{setBusy(false);}
   };
-  const finish=()=>perform(async()=>{if(!data?.active)return;const s=await api.finish(data.active.id);clearRestTimer(s.id);updateSession(s);setDay(s.day);go('history');});
+  const finish=()=>perform(async()=>{if(!data?.active)return;const s=await api.finish(data.active.id);clearRestTimer(s.id);updateSession(s);setDay(s.day);setDetailId(s.id);go('completed');});
   const cancel=()=>perform(async()=>{if(!data?.active)return;const s=await api.cancel(data.active.id);clearRestTimer(s.id);updateSession(s);go('today');});
+  const removeCompleted=async(session:Session)=>{
+    if(busy||session.status!=='completed')throw new Error('Não foi possível excluir este treino agora.');
+    setBusy(true);
+    try{
+      await api.deleteSession(session.id);
+      setData(d=>d?{...d,sessions:d.sessions.filter(s=>s.id!==session.id)}:d);
+      setDetailId(null);setDay(session.day);go('history');
+    }finally{setBusy(false);}
+  };
   const active=data?.active;
   const detail=data?.sessions.find(s=>s.id===detailId);
   const last=data?lastCompleted(data.sessions):undefined;
-  const activePage=page==='editor'||page==='detail'||page==='active';
+  const activePage=page==='editor'||page==='detail'||page==='active'||page==='completed';
   const navigate=(id:(typeof NAV)[number]['id'])=>{if(id==='history')setDay(today);go(id);};
   const header=<header className={'app-header'+(overHero?' header-over-hero':'')}><div className="header-inner"><button className="wordmark" onClick={()=>{if(page!=='editor'||window.confirm('Sair da edição?'))go('today');}} aria-label="Workout, início"><span className="brand-mark"><span/><span/><span/></span>workout<span className="brand-period">.</span></button>{!activePage&&<Navigation page={page} onNavigate={navigate} className="desktop-nav"/>}<button type="button" className="icon-button settings-menu-trigger" aria-label="Abrir menu" aria-haspopup="dialog" aria-expanded={settingsOpen} aria-controls="workout-settings" onClick={()=>setSettingsOpen(true)}><Menu size={24} aria-hidden="true"/></button></div></header>;
   return <GlobalTheme theme={theme}><div className="app-shell">
     {header}
     <SettingsDrawer open={settingsOpen} onClose={()=>setSettingsOpen(false)} theme={theme} onTheme={setTheme} coverVersion={data?.coverVersion??null} coverAvailable={!!data&&!initialLoading} coverBusy={coverBusy} coverError={coverError} coverFraming={data?.coverFraming} onUpload={changeHomeCover} onReposition={repositionHomeCover} onRestore={()=>void restoreHomeCover()} />
-    <main className={'main-content page-'+page+(activePage?' without-bottom-nav':'')+(showTodayHero?' today-with-hero':showWorkoutHero?' active-with-hero':'')} aria-busy={busy||initialLoading}>
+    <main className={'main-content page-'+page+(activePage?' without-bottom-nav':'')+(showTodayHero?' today-with-hero':showWorkoutHero?' active-with-hero':'')+(showTodayHero&&homeIntro?' home-enter':'')} aria-busy={busy||initialLoading}>
       {showTodayHero&&data&&<TodayHero key={data.user?.email} today={today} user={data.user} version={data.coverVersion??null} framing={data.coverFraming} onLogout={()=>{if(window.confirm('Sair do Workout?')){setData(null);window.location.assign('/cdn-cgi/access/logout');}}}/>}
       {showWorkoutHero&&active&&<WorkoutHero session={active} back={()=>go('today')}/>}
       <div className={showTodayHero?'main-content today-body':showWorkoutHero?'main-content without-bottom-nav active-body':undefined}>
@@ -204,11 +218,13 @@ function App(){
         {page==='history'&&<History today={today} sessions={data.sessions} chosen={day} onChoose={setDay} onOpen={open}/>}
         {page==='active'&&active&&<Active key={active.id} session={active} busy={busy} onCheck={onCheck} onFinish={finish} onCancel={cancel}/>}
         {page==='active'&&!active&&<Tile className="empty-state"><h3>Nenhum treino em andamento</h3><Button onClick={()=>go('today')}>Voltar para hoje</Button></Tile>}
-        {page==='detail'&&detail&&<><div className="subnav"><IconButton label="Voltar ao histórico" onClick={()=>go('history')}><ArrowLeft/></IconButton><StatusLabel session={detail}/></div><div className="page-heading"><p className="eyebrow">{formatDay(detail.day)}</p><h1>{detail.name}</h1><p className="muted">{detail.checked.length} de {exerciseCount(detail.groups)} exercícios marcados</p></div><ExerciseList session={detail} interactive={false} busy={false}/></>}
+        {page==='completed'&&detail&&<WorkoutCompletion key={detail.id} session={detail} displayName={data.user.displayName} onHome={()=>go('today')} onHistory={()=>{setDay(detail.day);go('history');}}/>}
+        {page==='detail'&&detail&&<><div className="subnav"><IconButton label="Voltar ao histórico" onClick={()=>go('history')}><ArrowLeft/></IconButton><StatusLabel session={detail}/></div><div className="page-heading"><p className="eyebrow">{formatDay(detail.day)}</p><h1>{detail.name}</h1><p className="muted">{detail.checked.length} de {exerciseCount(detail.groups)} exercícios marcados</p></div><ExerciseList session={detail} interactive={false} busy={false}/>{detail.status==='completed'&&<div className="history-delete-action"><Button kind="danger--ghost" renderIcon={TrashCan} disabled={busy} onClick={()=>setDeleteTarget(detail)}>Excluir treino</Button></div>}</>}
       </>}
       </div>
     </main>
     {!activePage&&<Navigation page={page} onNavigate={navigate} className="bottom-nav"/>}
+    {deleteTarget&&<DeleteSessionDialog key={deleteTarget.id} session={deleteTarget} onClose={()=>setDeleteTarget(null)} onDelete={()=>removeCompleted(deleteTarget)}/>}
   </div></GlobalTheme>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);

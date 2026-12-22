@@ -19,3 +19,7 @@ Prescrição automática, calendário obrigatório de treinos, registro individu
 Workout, interface Carbon com foco em legibilidade e interação de uma mão.
 
 - Capas personalizadas da Home e das fichas: ajuste de enquadramento antes de confirmar uma nova foto e reposicionamento posterior sem novo upload. O ajuste da ficha é aplicado ao salvar a ficha e acompanha sua foto ao duplicá-la.
+
+- Abertura animada e entrada sutil da Home na primeira renderização do aplicativo.
+- Ao concluir um treino com sucesso, apresentar celebração com resumo de exercícios marcados e tempo decorrido; permitir voltar à Home ou consultar o histórico.
+- O usuário pode excluir definitivamente um treino concluído no seu histórico, após confirmar. O registro e seus checks são removidos, sem excluir a ficha ou os outros treinos; treinos ativos continuam utilizando Cancelar treino.

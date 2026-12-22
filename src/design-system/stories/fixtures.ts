@@ -24,5 +24,5 @@ export const activeSession: Session = {
 };
 export const completedSession: Session = {
   ...activeSession,id:'previous-session',day:'2026-12-21',status:'completed',
-  finishedAt:'2026-12-21T13:00:00Z',checked:['supino','inclinado','esteira'],
+  startedAt:'2026-12-21T12:00:00Z',finishedAt:'2026-12-21T13:00:00Z',checked:['supino','inclinado','esteira'],
 };

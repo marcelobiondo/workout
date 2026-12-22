@@ -1,0 +1,36 @@
+import {useEffect,useRef} from 'react';
+import {Button,Tile} from '@carbon/react';
+import {ArrowRight,Calendar} from '@carbon/react/icons';
+import {sessionSummary,durationLabel} from '../session-summary.ts';
+import type {Session} from '../model.ts';
+
+export function WorkoutCompletion({session,displayName,onHome,onHistory}:{session:Session;displayName?:string;onHome:()=>void;onHistory:()=>void}){
+  const heading=useRef<HTMLHeadingElement>(null);
+  useEffect(()=>{heading.current?.focus({preventScroll:true});},[]);
+  const {done,total,durationMinutes}=sessionSummary(session);
+  return <section className="workout-completion" aria-labelledby="completion-title">
+    <div className="completion-visual" aria-hidden="true">
+      <div className="completion-burst">{Array.from({length:8},(_,i)=><span key={i}/>)}</div>
+      <div className="completion-check-circle">
+        <svg className="completion-check" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <path d="M16 33 L27 44 L49 21" pathLength="1" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round"/>
+        </svg>
+      </div>
+    </div>
+    <div className="completion-heading">
+      <h1 id="completion-title" ref={heading} tabIndex={-1}>Treino concluído!</h1>
+      <p className="completion-congrats">Mandou bem{displayName?', '+displayName:''}!</p>
+    </div>
+    <div className="completion-summary">
+      <h2>{session.name}</h2>
+      <div className="completion-metrics">
+        <Tile className="completion-metric"><strong>{done}/{total}</strong><span>Exercícios realizados</span></Tile>
+        <Tile className="completion-metric"><strong>{durationLabel(durationMinutes)}</strong><span>Duração</span></Tile>
+      </div>
+    </div>
+    <div className="completion-actions">
+      <Button renderIcon={ArrowRight} onClick={onHome}>Voltar para o início</Button>
+      <Button kind="secondary" renderIcon={Calendar} onClick={onHistory}>Ver histórico</Button>
+    </div>
+  </section>;
+}

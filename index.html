@@ -5,14 +5,22 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#161616" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="description" content="Suas fichas, seu ritmo. Organize os treinos e consulte o histórico." />
     <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
     <link rel="icon" type="image/png" href="/icon-192.png" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
     <title>Workout</title>
+    <link rel="stylesheet" href="/src/launch.css" />
+    <script>try{document.documentElement.dataset.theme=localStorage.getItem('workout-theme')==='g10'?'g10':'g100'}catch{}</script>
   </head>
   <body>
+    <div id="workout-launch" class="workout-launch" aria-hidden="true">
+      <div class="launch-brand"><span class="launch-symbol"><span></span><span></span><span></span></span><span class="launch-word">workout<span class="launch-period">.</span></span></div>
+    </div>
+    <script>document.getElementById('workout-launch').dataset.started=String(performance.now())</script>
     <div id="root"></div>
+    <noscript>Ative o JavaScript para usar o Workout.</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

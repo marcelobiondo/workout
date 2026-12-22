@@ -20,6 +20,7 @@ export const api={
   check:(id:string,exerciseId:string,checked:boolean,setNumber?:number)=>post<Session>('/api/sessions/'+id+'/check',{exerciseId,checked,setNumber}),
   finish:(id:string)=>post<Session>('/api/sessions/'+id+'/finish'),
   cancel:(id:string)=>post<Session>('/api/sessions/'+id+'/cancel'),
+  deleteSession:(id:string)=>request<{id:string}>('/api/sessions/'+id,{method:'DELETE'}),
   photo:(mime:string,data:string)=>post<{id:string}>('/api/photos',{mime,data}),
   cover:(data:string,framing?:CoverFraming)=>request<{version:string;framing:CoverFraming}>('/api/cover',{method:'PUT',body:JSON.stringify({mime:'image/jpeg',data,framing})}),
   reframeCover:(version:string,framing:CoverFraming)=>request<{version:string;framing:CoverFraming}>('/api/cover',{method:'PATCH',body:JSON.stringify({version,framing})}),

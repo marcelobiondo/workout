@@ -7,7 +7,7 @@ import {addDays,completedSets,DEFAULT_REST_SECONDS,defaultWorkoutCover,exerciseC
 import {Photo} from './ExercisePhoto.tsx';
 import {RestTimer,useRestTimer} from './RestTimer.tsx';
 
-export type Page='today'|'templates'|'history'|'active'|'editor'|'detail';
+export type Page='today'|'templates'|'history'|'active'|'editor'|'detail'|'completed';
 export const NAV=[{id:'today',title:'Hoje',Icon:Home},{id:'templates',title:'Fichas',Icon:List},{id:'history',title:'Histórico',Icon:Calendar}] as const;
 const compactDay=(day:string)=>formatDay(day,{weekday:'short'}).replace('.','').replace('-feira','');
 const groupsLabel=(groups:Group[])=>groups.map(g=>g.name).join(' · ');

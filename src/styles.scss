@@ -412,3 +412,62 @@ button.exercise-photo:focus-visible {outline:2px solid var(--cds-focus);outline-
 .editor-cover-controls {display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;}
 .editor-cover-controls .cds--btn {flex:1;max-width:none;min-height:44px;}
 @media(max-width:380px){.cover-framing-axis {grid-template-columns:1fr;gap:8px;}.cover-framing-preview {max-height:36dvh;}}
+
+// Motion is used only to disclose state: initial Home reveal and completion.
+// No changes to Carbon type, color, layout or spacing foundations.
+@keyframes workout-home-fade {from{opacity:0}to{opacity:1}}
+@keyframes workout-home-rise {from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}
+.home-enter .today-hero .hero-photo {animation:workout-home-fade 380ms 60ms ease-out backwards;}
+.home-enter .today-hero .hero-inner {animation:workout-home-rise 320ms 110ms cubic-bezier(.2,.8,.2,1) backwards;}
+.home-enter .today-overview {animation:workout-home-rise 310ms 200ms cubic-bezier(.2,.8,.2,1) backwards;}
+.home-enter .today-workouts>.section-heading {animation:workout-home-rise 310ms 290ms cubic-bezier(.2,.8,.2,1) backwards;}
+.home-enter .today-workouts>.empty-state {animation:workout-home-rise 310ms 340ms cubic-bezier(.2,.8,.2,1) backwards;}
+.home-enter .today-cards>* {animation:workout-home-rise 310ms 340ms cubic-bezier(.2,.8,.2,1) backwards;}
+.home-enter .today-cards>*:nth-child(2) {animation-delay:390ms;}
+.home-enter .today-cards>*:nth-child(3) {animation-delay:440ms;}
+.home-enter .today-cards>*:nth-child(n+4) {animation-delay:490ms;}
+
+// Workout complete: a restrained burst around a checkmark drawn as a stroke.
+.workout-completion {width:100%;max-width:480px;margin:clamp(20px,5vh,56px) auto 0;display:flex;flex-direction:column;align-items:center;gap:24px;text-align:center;}
+.completion-visual {position:relative;display:grid;place-items:center;width:136px;height:136px;flex:none;}
+.completion-check-circle {width:108px;height:108px;display:grid;place-items:center;border-radius:50%;background:color-mix(in srgb,var(--cds-support-success) 15%,var(--cds-background));color:var(--cds-support-success);border:1px solid color-mix(in srgb,var(--cds-support-success) 42%,transparent);animation:completion-circle-in 340ms cubic-bezier(.17,.82,.35,1.15) backwards;}
+.completion-check {width:72px;height:72px;}
+.completion-check path {stroke-dasharray:1;stroke-dashoffset:0;animation:completion-check-draw 460ms 220ms cubic-bezier(.15,.65,.3,1) backwards;}
+.completion-burst {position:absolute;inset:0;pointer-events:none;display:grid;place-items:center;}
+.completion-burst span {position:absolute;width:5px;height:9px;border-radius:3px;background:var(--cds-support-success);opacity:0;transform:rotate(var(--burst-angle));animation:completion-burst-out 620ms 460ms ease-out both;}
+.completion-burst span:nth-child(1){--burst-angle:0deg}
+.completion-burst span:nth-child(2){--burst-angle:45deg;background:var(--cds-link-primary)}
+.completion-burst span:nth-child(3){--burst-angle:90deg}
+.completion-burst span:nth-child(4){--burst-angle:135deg;background:var(--cds-link-primary)}
+.completion-burst span:nth-child(5){--burst-angle:180deg}
+.completion-burst span:nth-child(6){--burst-angle:225deg;background:var(--cds-link-primary)}
+.completion-burst span:nth-child(7){--burst-angle:270deg}
+.completion-burst span:nth-child(8){--burst-angle:315deg;background:var(--cds-link-primary)}
+.completion-heading {animation:workout-home-rise 320ms 280ms cubic-bezier(.2,.8,.2,1) backwards;}
+.completion-heading h1 {font-size:clamp(28px,7vw,38px);line-height:1.15;font-weight:500;letter-spacing:-.7px;}
+.completion-heading h1:focus:not(:focus-visible) {outline:none;}
+.completion-congrats {color:var(--cds-text-secondary);font-size:16px;line-height:1.5;margin-top:8px;overflow-wrap:anywhere;}
+.completion-summary {width:100%;display:grid;gap:14px;border-top:1px solid var(--cds-border-subtle);padding-top:20px;animation:workout-home-rise 320ms 390ms cubic-bezier(.2,.8,.2,1) backwards;}
+.completion-summary h2 {font-size:22px;font-weight:500;overflow-wrap:anywhere;}
+.completion-metrics {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+.completion-metric.cds--tile {padding:18px 10px;min-height:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;}
+.completion-metric strong {font-size:clamp(21px,5.5vw,30px);font-variant-numeric:tabular-nums;color:var(--cds-link-primary);font-weight:500;line-height:1.15;}
+.completion-metric span {font-size:13px;color:var(--cds-text-secondary);line-height:1.3;}
+.completion-actions {width:100%;display:grid;gap:8px;animation:workout-home-rise 300ms 490ms cubic-bezier(.2,.8,.2,1) backwards;}
+.completion-actions .cds--btn {width:100%;max-width:none;}
+@keyframes completion-circle-in {from{opacity:0;transform:scale(.72)}to{opacity:1;transform:scale(1)}}
+@keyframes completion-check-draw {from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes completion-burst-out {0%{opacity:0;transform:rotate(var(--burst-angle)) translateY(-42px) scale(.3)}25%{opacity:1}100%{opacity:0;transform:rotate(var(--burst-angle)) translateY(-75px) scale(.65)}}
+.history-delete-action {margin-top:32px;padding-top:16px;border-top:1px solid var(--cds-border-subtle);}
+.history-delete-action .cds--btn {min-height:44px;}
+.delete-session-dialog {position:fixed;inset:0;margin:auto;width:min(92vw,440px);max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain;padding:0;background:var(--cds-layer-01);color:var(--cds-text-primary);border:1px solid var(--cds-border-subtle);border-radius:var(--workout-radius,8px);box-shadow:0 16px 64px rgb(0 0 0 / .28);}
+.delete-session-dialog::backdrop {background:rgb(0 0 0 / .65);}
+.delete-session-body {padding:24px;display:grid;gap:16px;}
+.delete-session-body h2 {font-size:22px;font-weight:500;}
+.delete-session-body p {font-size:14px;line-height:1.5;overflow-wrap:anywhere;}
+.delete-session-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:0 16px 16px;}
+.delete-session-actions .cds--btn {width:100%;max-width:none;min-height:48px;}
+@media (prefers-reduced-motion:reduce){
+  .home-enter *, .workout-completion * {animation:none!important;}
+  .completion-check path {stroke-dashoffset:0;}
+}

@@ -38,3 +38,10 @@ Wordmark Workout com ponto azul, três barras inclinadas. Ícones PWA PNG de 192
 
 ### Enquadramento das capas
 O padrão **CoverFramingDialog** permite movimentar a foto com toque/mouse, ajustar zoom de 100% a 300%, usar controles de posição acessíveis pelo teclado e restaurar o enquadramento inicial. O preview aproxima a proporção e o degradê do hero em cada breakpoint. O ponto focal e o zoom são normalizados e reaplicados no hero e nas prévias; não há recorte destrutivo. O modal utiliza os tokens, botões e sliders Carbon e o raio local de 8 px.
+
+### Motion e feedback de conclusão
+- **Abertura:** marca animada em CSS no HTML inicial, barras escalonadas e entrada do lettering. O bootstrap corre em paralelo; a abertura tem duração breve e libera a tela de carregamento se a rede demorar. O retorno de um PWA que continua em memória não reinicia a animação.
+- **Home:** foto e saudação, calendário e cartões entram em sequência apenas na primeira revelação. Os movimentos são sutis e não alteram o layout.
+- **Conclusão:** círculo, traçado progressivo do check, partículas discretas e resumo do registro confirmado pela API. O resumo usa contagem real e duração entre início e término; ações de Home e Histórico ficam disponíveis.
+- **Exclusão de treino:** ação destrutiva na página de detalhes, com diálogo de confirmação, foco inicial em Cancelar, botão danger e erro apresentado dentro do diálogo. Não exclui a ficha.
+- As animações respeitam `prefers-reduced-motion`, usam tokens Carbon e não adicionam bibliotecas de animação.
