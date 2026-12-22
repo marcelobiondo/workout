@@ -1,10 +1,11 @@
 import {useEffect,useRef,useState,type CSSProperties,type FormEvent,type ReactNode} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Button,Checkbox,Column,GlobalTheme,Grid,InlineNotification,Loading,Select,SelectItem,TextInput,Tile} from '@carbon/react';
-import {Add,ArrowLeft,ArrowRight,Calendar,Checkmark,ChevronLeft,ChevronRight,Edit,Home,Image as ImageIcon,List, Moon,Sun,TrashCan,Copy,ArrowUp,ArrowDown} from '@carbon/react/icons';
+import {Add,ArrowLeft,ArrowRight,Calendar,Checkmark,ChevronLeft,ChevronRight,Edit,Home,Image as ImageIcon,List, Menu,TrashCan,Copy,ArrowUp,ArrowDown} from '@carbon/react/icons';
 import {api,uploadPhoto,uploadCover,prepareWorkoutCover} from './client.ts';
 import {addDays,CATALOG,COLORS,dateKey,dayDiff,defaultWorkoutCover,exerciseCount,formatDay,labelDays,MUSCLES,newExercise,uid,weightLabel,type Bootstrap,type Draft,type Exercise,type Group,type Session,type Template} from './model.ts';
 import './styles.scss';
+import {SettingsDrawer,homeCoverUrl,DEFAULT_HOME_COVER} from './design-system/SettingsDrawer.tsx';
 
 import {Active,ExerciseList,History,IconButton,lastCompleted,NAV,Navigation,Photo,SectionHeading,StatusLabel,templateCoverUrl,WeekStrip,WorkoutCard,WorkoutCoverImage,WorkoutHero,type Page} from './design-system/patterns.tsx';
 
@@ -71,44 +72,23 @@ function DraftEditor({initial,initialCover,templates,editId,busy,onSave,onBack}:
     <Button className="wide-button" type="submit" renderIcon={Checkmark} disabled={busy||!!upload}>{busy?'Salvando…':'Salvar ficha'}</Button>
   </form>;
 }
-const DEFAULT_COVER='/gym-cover.jpg';
-function TodayHero({today,user,version,onVersion,onLogout}:{today:string;user:Bootstrap['user'];version:string|null;onVersion:(version:string|null)=>void;onLogout:()=>void}){
-  const input=useRef<HTMLInputElement>(null);
-  const [uploading,setUploading]=useState(false);
-  const [error,setError]=useState('');
-  const [failedVersion,setFailedVersion]=useState<string|null>(null);
-  const custom=!!version&&failedVersion!==version;
-  const change=async(file:File)=>{
-    setUploading(true);setError('');
-    try{const result=await uploadCover(file);setFailedVersion(null);onVersion(result.version);}
-    catch(err){setError((err as Error).message);}
-    finally{setUploading(false);}
-  };
-  const restore=async()=>{
-    setUploading(true);setError('');
-    try{await api.resetCover();onVersion(null);setFailedVersion(null);}
-    catch(err){setError((err as Error).message);}
-    finally{setUploading(false);}
-  };
+function TodayHero({today,user,version,onLogout}:{today:string;user:Bootstrap['user'];version:string|null;onLogout:()=>void}){
   return <section className="today-hero" aria-label="Saudação e foto de capa">
-    <img className="hero-photo" src={custom?'/api/cover?v='+encodeURIComponent(version!):DEFAULT_COVER} alt="" onError={()=>{if(custom)setFailedVersion(version);}}/>
+    <WorkoutCoverImage src={homeCoverUrl(version)} fallback={DEFAULT_HOME_COVER} className="hero-photo"/>
     <div className="hero-inner">
-      <div className="hero-photo-actions" aria-busy={uploading}>
-        <input ref={input} type="file" accept="image/*" hidden onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';if(file&&!uploading)void change(file);}}/>
-        {version&&<button type="button" className="hero-photo-button" disabled={uploading} onClick={()=>void restore()}>Restaurar padrão</button>}
-        <button type="button" className="hero-photo-button" disabled={uploading} onClick={()=>input.current?.click()}><ImageIcon size={18}/>{uploading?'Salvando…':'Trocar foto'}</button>
-      </div>
       <div className="page-heading today-heading">
         <p className="eyebrow">{formatDay(today,{weekday:'long',day:'numeric',month:'long'})}</p>
         <h1>Bora treinar{user?.displayName?", "+user.displayName:""}!</h1>
         {user&&<p className="muted account-line">{user.email} · <button type="button" className="text-action" onClick={onLogout}>Sair</button></p>}
-        {error&&<p className="hero-error" role="alert">{error}</p>}
       </div>
     </div>
   </section>;
 }
 function App(){
   const [theme,setTheme]=useState<'g100'|'g10'>(()=>localStorage.getItem('workout-theme')==='g10'?'g10':'g100');
+  const [settingsOpen,setSettingsOpen]=useState(false);
+  const [coverBusy,setCoverBusy]=useState(false);
+  const [coverError,setCoverError]=useState('');
   const [data,setData]=useState<Bootstrap|null>(null),[initialLoading,setInitialLoading]=useState(true),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   const [page,setPage]=useState<Page>('today');
   const [atTop,setAtTop]=useState(()=>window.scrollY<=2);
@@ -127,6 +107,20 @@ function App(){
   const retry=()=>{setInitialLoading(true);setError('');load().catch(e=>setError(e.message)).finally(()=>setInitialLoading(false));};
   useEffect(()=>{const restore=(event:PageTransitionEvent)=>{if(event.persisted)window.location.reload();};window.addEventListener('pageshow',restore);return()=>window.removeEventListener('pageshow',restore);},[]);
   useEffect(()=>{retry();const tick=()=>setLocalToday(dateKey());const timer=window.setInterval(tick,30000);document.addEventListener('visibilitychange',tick);return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',tick);};},[]);
+  const changeHomeCover=async(file:File)=>{
+    if(!data||coverBusy)return;
+    setCoverBusy(true);setCoverError('');
+    try{const result=await uploadCover(file);setData(d=>d?{...d,coverVersion:result.version}:d);}
+    catch(err){setCoverError((err as Error).message);}
+    finally{setCoverBusy(false);}
+  };
+  const restoreHomeCover=async()=>{
+    if(!data||coverBusy)return;
+    setCoverBusy(true);setCoverError('');
+    try{await api.resetCover();setData(d=>d?{...d,coverVersion:null}:d);}
+    catch(err){setCoverError((err as Error).message);}
+    finally{setCoverBusy(false);}
+  };
   const today=localToday;
   const showTodayHero=page==='today'&&!!data&&!initialLoading;
   const showWorkoutHero=page==='active'&&!!data?.active&&!initialLoading;
@@ -154,13 +148,15 @@ function App(){
   const last=data?lastCompleted(data.sessions):undefined;
   const activePage=page==='editor'||page==='detail'||page==='active';
   const navigate=(id:(typeof NAV)[number]['id'])=>{if(id==='history')setDay(today);go(id);};
-  const header=<header className={'app-header'+(overHero?' header-over-hero':'')}><div className="header-inner"><button className="wordmark" onClick={()=>{if(page!=='editor'||window.confirm('Sair da edição?'))go('today');}} aria-label="Workout, início"><span className="brand-mark"><span/><span/><span/></span>workout<span className="brand-period">.</span></button>{!activePage&&<Navigation page={page} onNavigate={navigate} className="desktop-nav"/>}<IconButton label={theme==='g100'?'Ativar modo claro':'Ativar modo escuro'} onClick={()=>setTheme(t=>t==='g100'?'g10':'g100')}>{theme==='g100'?<Sun size={22}/>:<Moon size={22}/>}</IconButton></div></header>;
+  const header=<header className={'app-header'+(overHero?' header-over-hero':'')}><div className="header-inner"><button className="wordmark" onClick={()=>{if(page!=='editor'||window.confirm('Sair da edição?'))go('today');}} aria-label="Workout, início"><span className="brand-mark"><span/><span/><span/></span>workout<span className="brand-period">.</span></button>{!activePage&&<Navigation page={page} onNavigate={navigate} className="desktop-nav"/>}<button type="button" className="icon-button settings-menu-trigger" aria-label="Abrir menu" aria-haspopup="dialog" aria-expanded={settingsOpen} aria-controls="workout-settings" onClick={()=>setSettingsOpen(true)}><Menu size={24} aria-hidden="true"/></button></div></header>;
   return <GlobalTheme theme={theme}><div className="app-shell">
     {header}
+    <SettingsDrawer open={settingsOpen} onClose={()=>setSettingsOpen(false)} theme={theme} onTheme={setTheme} coverVersion={data?.coverVersion??null} coverAvailable={!!data&&!initialLoading} coverBusy={coverBusy} coverError={coverError} onUpload={file=>void changeHomeCover(file)} onRestore={()=>void restoreHomeCover()} />
     <main className={'main-content page-'+page+(activePage?' without-bottom-nav':'')+(showTodayHero?' today-with-hero':showWorkoutHero?' active-with-hero':'')} aria-busy={busy||initialLoading}>
-      {showTodayHero&&data&&<TodayHero key={data.user?.email} today={today} user={data.user} version={data.coverVersion??null} onVersion={version=>setData(d=>d?{...d,coverVersion:version}:d)} onLogout={()=>{if(window.confirm('Sair do Workout?')){setData(null);window.location.assign('/cdn-cgi/access/logout');}}}/>}
+      {showTodayHero&&data&&<TodayHero key={data.user?.email} today={today} user={data.user} version={data.coverVersion??null} onLogout={()=>{if(window.confirm('Sair do Workout?')){setData(null);window.location.assign('/cdn-cgi/access/logout');}}}/>}
       {showWorkoutHero&&active&&<WorkoutHero session={active} back={()=>go('today')}/>}
       <div className={showTodayHero?'main-content today-body':showWorkoutHero?'main-content without-bottom-nav active-body':undefined}>
+      {!settingsOpen&&coverError&&<div className="message"><InlineNotification kind="error" title="Não foi possível alterar a imagem da tela inicial" subtitle={coverError} lowContrast onCloseButtonClick={()=>setCoverError('')}/></div>}
       {error&&<div className="message"><InlineNotification kind="error" title={error} lowContrast onCloseButtonClick={()=>setError('')}/></div>}
       {initialLoading?<div className="loading-state"><Loading withOverlay={false} description="Carregando treinos"/></div>:!data?<Tile className="empty-state"><h2>Não foi possível carregar o Workout</h2><p>Verifique a autenticação e sua conexão.</p><Button onClick={retry}>Tentar novamente</Button></Tile>:<>
         {page==='today'&&<>
