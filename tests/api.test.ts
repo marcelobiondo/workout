@@ -248,3 +248,67 @@ test('default workout covers consistently select one of five local images and ca
   assert.ok(CATALOG.Glúteos.includes('Cadeira abdutora'));
   assert.ok(CATALOG.Cardio.includes('Esteira'));
 });
+
+test('series progress survives reload, auto-completes and supports the original full-exercise check',async()=>{
+  const {db,sqlite}=makeDb(),f={...fixture(),restSeconds:90};
+  const tid=(await call(db,'/api/templates','POST',f)).data.id;
+  const s=(await call(db,'/api/sessions','POST',{templateId:tid})).data;
+  const ex=f.groups[0].exercises[0].id,path='/api/sessions/'+s.id+'/check';
+  assert.equal(s.restSeconds,90);
+  const check=(checked:boolean,setNumber?:number)=>call(db,path,'POST',{exerciseId:ex,checked,setNumber});
+  for(const n of [0,4,1.5,'1',null])assert.equal((await call(db,path,'POST',{exerciseId:ex,checked:true,setNumber:n})).status,400);
+  assert.equal((await call(db,path,'POST',{exerciseId:ex,checked:true,setNumber:1},base,second)).status,404);
+  assert.deepEqual((await check(true,1)).data.checkedSets[ex],[1]);
+  assert.deepEqual((await check(true,1)).data.checkedSets[ex],[1]); // idempotence
+  const reloaded=(await call(db,'/api/bootstrap')).data.active;
+  assert.deepEqual(reloaded.checked,[]);assert.deepEqual(reloaded.checkedSets[ex],[1]);
+  await check(true,2);
+  const complete=await check(true,3);
+  assert.deepEqual(complete.data.checked,[ex]);assert.deepEqual(complete.data.checkedSets[ex],[1,2,3]);
+  assert.deepEqual((await check(false,2)).data.checked,[]);
+  assert.deepEqual((await check(true)).data.checkedSets[ex],[1,2,3]);
+  assert.deepEqual((await check(false)).data.checkedSets[ex],[]);
+  await check(true,2);
+  await call(db,'/api/templates/'+tid,'PUT',{...f,restSeconds:0});
+  await call(db,'/api/sessions/'+s.id+'/finish','POST',{});
+  const history=(await call(db,'/api/bootstrap')).data;
+  assert.equal(history.templates[0].restSeconds,0);assert.equal(history.sessions[0].restSeconds,90);
+  assert.deepEqual(history.sessions[0].checkedSets[ex],[2]);
+  assert.equal((await check(true,3)).status,409);
+  sqlite.close();
+});
+test('old sessions with legacy exercise checks can be edited by series and retain other marks',async()=>{
+  const {db,sqlite}=makeDb(),f=fixture(),tid=crypto.randomUUID(),sid=crypto.randomUUID(),now=new Date().toISOString();
+  const [ex,other]=f.groups.map(g=>g.exercises[0].id);
+  sqlite.prepare('INSERT INTO templates(id,name,color,groups_json,created_at,updated_at,owner_key) VALUES(?,?,?,?,?,?,?)').run(tid,f.name,f.color,JSON.stringify(f.groups),now,now,owner.key);
+  sqlite.prepare('INSERT INTO sessions(id,template_id,name,color,groups_json,day,started_at,status,owner_key) VALUES(?,?,?,?,?,?,?,?,?)').run(sid,tid,f.name,f.color,JSON.stringify(f.groups),dateKey(),now,'active',owner.key);
+  for(const id of [ex,other])sqlite.prepare('INSERT INTO session_checks VALUES(?,?)').run(sid,id);
+  assert.equal((await call(db,'/api/bootstrap')).data.active.restSeconds,60);
+  const result=await call(db,'/api/sessions/'+sid+'/check','POST',{exerciseId:ex,checked:false,setNumber:2});
+  assert.equal(result.status,200);assert.deepEqual(result.data.checked,[other]);assert.deepEqual(result.data.checkedSets[ex],[1,3]);
+  assert.deepEqual((await call(db,'/api/bootstrap')).data.active.checked,[other]);
+  sqlite.close();
+});
+test('rest settings reject invalid values and cardio rejects series checks',async()=>{
+  const {db,sqlite}=makeDb(),f=fixture();
+  for(const restSeconds of [-1,601,1.5,'60',null])assert.throws(()=>validateDraft({...f,restSeconds}));
+  const ex={id:crypto.randomUUID(),name:'Esteira',weight:null,sets:1,reps:'',durationMinutes:20};
+  f.groups.push({id:crypto.randomUUID(),name:'Cardio',exercises:[ex]});
+  const t=await call(db,'/api/templates','POST',{...f,restSeconds:0});
+  const s=await call(db,'/api/sessions','POST',{templateId:t.data.id});
+  const path='/api/sessions/'+s.data.id+'/check';
+  assert.equal(s.data.restSeconds,0);
+  assert.equal((await call(db,path,'POST',{exerciseId:ex.id,checked:true,setNumber:1})).status,400);
+  assert.deepEqual((await call(db,path,'POST',{exerciseId:ex.id,checked:true})).data.checked,[ex.id]);
+  sqlite.close();
+});
+test('concurrent series checks from two devices are merged without lost progress',async()=>{
+  const {db,sqlite}=makeDb(),f=fixture(),ex=f.groups[0].exercises[0].id;
+  const t=await call(db,'/api/templates','POST',f);
+  const s=await call(db,'/api/sessions','POST',{templateId:t.data.id});
+  const path='/api/sessions/'+s.data.id+'/check';
+  const results=await Promise.all([1,2,3].map(setNumber=>call(db,path,'POST',{exerciseId:ex,checked:true,setNumber})));
+  assert.ok(results.every(r=>r.status===200));
+  const active=(await call(db,'/api/bootstrap')).data.active;
+  assert.deepEqual(active.checkedSets[ex],[1,2,3]);assert.deepEqual(active.checked,[ex]);sqlite.close();
+});

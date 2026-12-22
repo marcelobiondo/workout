@@ -78,7 +78,7 @@
 .progress-track {height:6px;background:var(--cds-layer-03);overflow:hidden;}
 .progress-track span {display:block;height:100%;background:var(--cds-support-success);transition:width .15s ease;}
 .count-label {font-size:14px;color:var(--cds-text-secondary);font-weight:400;}
-.exercise-row.cds--tile {display:flex;align-items:center;gap:12px;min-height:92px;padding:12px;margin-bottom:8px;border:1px solid var(--cds-border-subtle);}
+.exercise-row.cds--tile {display:block;min-height:92px;padding:12px;margin-bottom:8px;border:1px solid var(--cds-border-subtle);}
 .exercise-row.is-done {border-left:3px solid var(--cds-support-success);}
 .exercise-photo {width:56px;height:56px;display:grid;place-items:center;flex:none;background:var(--cds-layer-02);color:var(--cds-icon-secondary);overflow:hidden;}
 .exercise-photo img {width:100%;height:100%;object-fit:cover;display:block;}
@@ -188,7 +188,7 @@
   .main-content {padding-left:12px;padding-right:12px;}
   .week-grid {gap:3px;}
   .exercise-photo {width:44px;height:44px;}
-  .exercise-row.cds--tile {gap:8px;padding:10px;}
+  .exercise-row.cds--tile {padding:10px;}
   .exercise-target strong {font-size:15px;}
   .session-row {flex-wrap:wrap;}
 }
@@ -348,3 +348,29 @@ html[data-theme=g10] { --hero-bg-rgb:244 244 244; }
 @media(prefers-reduced-motion:reduce){.settings-drawer[open]{animation:none;}}
 
 @include shape.components;
+
+// Series expansion and rest timer reuse Carbon layers, borders, type and buttons.
+.exercise-row-summary {display:flex;align-items:center;gap:8px;min-height:66px;}
+.exercise-summary-content,.exercise-expand-trigger {display:flex;align-items:center;gap:12px;flex:1;min-width:0;}
+.exercise-expand-trigger {background:none;border:0;color:inherit;text-align:left;font:inherit;padding:0;cursor:pointer;align-self:stretch;}
+.exercise-expand-trigger:focus-visible {outline:2px solid var(--cds-focus);outline-offset:2px;border-radius:var(--workout-radius,8px);}
+.exercise-expand-trigger>svg {flex:none;color:var(--cds-icon-secondary);}
+.exercise-sets {border-top:1px solid var(--cds-border-subtle);margin-top:12px;padding-top:4px;}
+.exercise-set-row {display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:48px;padding:0 8px;border-bottom:1px solid var(--cds-border-subtle);}
+.exercise-set-row:last-child {border-bottom:0;}
+.exercise-set-row .cds--checkbox-wrapper {margin:0;flex:1;}
+.exercise-set-row .cds--checkbox-label {min-height:44px;}
+.set-read-label {display:flex;align-items:center;gap:8px;}
+.rest-setting {margin:20px 0;max-width:360px;}
+.rest-timer.cds--tile {width:100%;min-height:0;padding:12px 12px 4px;}
+.rest-timer-heading {display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;}
+.rest-timer-label {display:flex;align-items:center;gap:8px;font-size:14px;line-height:1.25;}
+.rest-timer-label svg {flex:none;}
+.rest-timer-time {font-size:24px;line-height:1.2;font-weight:500;font-variant-numeric:tabular-nums;}
+.rest-timer .progress-track {height:4px;}
+.rest-timer-controls {display:flex;justify-content:flex-end;flex-wrap:wrap;gap:0;margin-top:4px;}
+.rest-timer-controls .cds--btn {min-height:36px;padding:0 12px;}
+.rest-timer-controls .cds--btn--ghost:has(svg) {padding-right:40px;}
+.rest-done .rest-timer-time {color:var(--cds-support-success);}
+@media (min-width:1056px){.finish-actions {position:sticky;top:80px;bottom:auto;}}
+@media (max-width:360px){.exercise-expand-trigger,.exercise-summary-content{gap:6px;}.exercise-expand-trigger>svg{width:16px;}.rest-timer-controls .cds--btn{padding-left:8px;padding-right:8px;}}

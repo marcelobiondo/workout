@@ -3,18 +3,20 @@ import {createRoot} from 'react-dom/client';
 import {Button,Checkbox,Column,GlobalTheme,Grid,InlineNotification,Loading,Select,SelectItem,TextInput,Tile} from '@carbon/react';
 import {Add,ArrowLeft,ArrowRight,Calendar,Checkmark,ChevronLeft,ChevronRight,Edit,Home,Image as ImageIcon,List, Menu,TrashCan,Copy,ArrowUp,ArrowDown} from '@carbon/react/icons';
 import {api,uploadPhoto,uploadCover,prepareWorkoutCover} from './client.ts';
-import {addDays,CATALOG,COLORS,dateKey,dayDiff,defaultWorkoutCover,exerciseCount,formatDay,labelDays,MUSCLES,newExercise,uid,weightLabel,type Bootstrap,type Draft,type Exercise,type Group,type Session,type Template} from './model.ts';
+import {addDays,CATALOG,COLORS,dateKey,DEFAULT_REST_SECONDS,MAX_REST_SECONDS,dayDiff,defaultWorkoutCover,exerciseCount,formatDay,labelDays,MUSCLES,newExercise,uid,weightLabel,type Bootstrap,type Draft,type Exercise,type Group,type Session,type Template} from './model.ts';
 import './styles.scss';
+import {clearRestTimer} from './design-system/RestTimer.tsx';
 import {SettingsDrawer,homeCoverUrl,DEFAULT_HOME_COVER} from './design-system/SettingsDrawer.tsx';
 
 import {Active,ExerciseList,History,IconButton,lastCompleted,NAV,Navigation,Photo,SectionHeading,StatusLabel,templateCoverUrl,WeekStrip,WorkoutCard,WorkoutCoverImage,WorkoutHero,type Page} from './design-system/patterns.tsx';
 
 type EditorCover={id:string;version:string}|null;
 const colorName=(i:number)=>['Azul','Verde','Roxo','Laranja','Rosa','Turquesa','Amarelo'][i];
-const emptyDraft=(index:number):Draft=>({newId:uid(),name:'',color:COLORS[index%COLORS.length],groups:[]});
+const emptyDraft=(index:number):Draft=>({newId:uid(),name:'',color:COLORS[index%COLORS.length],groups:[],restSeconds:DEFAULT_REST_SECONDS});
 
 function DraftEditor({initial,initialCover,templates,editId,busy,onSave,onBack}:{initial:Draft;initialCover:EditorCover;templates:Template[];editId:string|null;busy:boolean;onSave:(d:Draft)=>void;onBack:()=>void}){
   const [draft,setDraft]=useState<Draft>(()=>structuredClone(initial));
+  const [restInput,setRestInput]=useState(String(initial.restSeconds??DEFAULT_REST_SECONDS));
   const [groupChoice,setGroupChoice]=useState('');
   const [picking,setPicking]=useState<string|null>(null);
   const [error,setError]=useState('');
@@ -23,7 +25,7 @@ function DraftEditor({initial,initialCover,templates,editId,busy,onSave,onBack}:
   const fallback=defaultWorkoutCover(editId??draft.newId??'');
   const customCover=typeof draft.coverChange==='string'||(draft.coverChange===undefined&&!!initialCover);
   const coverSrc=typeof draft.coverChange==='string'?'data:image/jpeg;base64,'+draft.coverChange:customCover&&initialCover?templateCoverUrl(initialCover.id,initialCover.version):fallback;
-  const dirty=JSON.stringify(draft)!==JSON.stringify(initial);
+  const dirty=JSON.stringify(draft)!==JSON.stringify(initial)||restInput!==String(initial.restSeconds??DEFAULT_REST_SECONDS);
   const patchGroup=(id:string,fn:(g:Group)=>Group)=>setDraft(d=>({...d,groups:d.groups.map(g=>g.id===id?fn(g):g)}));
   const patchExercise=(gid:string,eid:string,patch:Partial<Exercise>)=>patchGroup(gid,g=>({...g,exercises:g.exercises.map(e=>e.id===eid?{...e,...patch}:e)}));
   const move=<T,>(items:T[],i:number,delta:number)=>{const result=[...items],j=i+delta;if(j<0||j>=result.length)return result;[result[i],result[j]]=[result[j],result[i]];return result;};
@@ -31,7 +33,7 @@ function DraftEditor({initial,initialCover,templates,editId,busy,onSave,onBack}:
     const saved=templates.flatMap(t=>t.groups.flatMap(g=>g.exercises)).find(e=>e.name.toLowerCase()===name.toLowerCase());
     patchGroup(gid,g=>({...g,exercises:[...g.exercises,{...newExercise(name,g.name),...(saved?.photoId?{photoId:saved.photoId}:{})}]}));setPicking(null);
   };
-  const save=(e:FormEvent)=>{e.preventDefault();setError('');if(!draft.name.trim()||!draft.groups.length||draft.groups.some(g=>!g.exercises.length||g.exercises.some(e=>!e.name.trim()||(g.name==='Cardio'?(!Number.isInteger(e.durationMinutes)||(e.durationMinutes??0)<1||(e.durationMinutes??0)>1440):(!e.reps.trim()||!Number.isInteger(e.sets)||e.sets<1))))){setError('Informe o nome, adicione exercícios a todos os grupos e preencha séries e repetições ou a duração do cardio.');return;}onSave(draft);};
+  const save=(e:FormEvent)=>{e.preventDefault();setError('');if(!draft.name.trim()||!draft.groups.length||draft.groups.some(g=>!g.exercises.length||g.exercises.some(e=>!e.name.trim()||(g.name==='Cardio'?(!Number.isInteger(e.durationMinutes)||(e.durationMinutes??0)<1||(e.durationMinutes??0)>1440):(!e.reps.trim()||!Number.isInteger(e.sets)||e.sets<1))))){setError('Informe o nome, adicione exercícios a todos os grupos e preencha séries e repetições ou a duração do cardio.');return;}onSave({...draft,restSeconds:Number(restInput)});};
   return <form onSubmit={save}>
     <div className="subnav"><IconButton label="Voltar" onClick={()=>{if(!dirty||window.confirm('Descartar alterações não salvas?'))onBack();}}><ArrowLeft/></IconButton></div>
     <div className="page-heading"><h1>{editId?'Editar ficha':'Nova ficha'}</h1><p className="muted">Monte seu treino do seu jeito.</p></div>
@@ -49,6 +51,7 @@ function DraftEditor({initial,initialCover,templates,editId,busy,onSave,onBack}:
       </div>
     </div>
     <div className="color-picker"><span className="field-label">Cor no calendário</span><div className="swatches">{COLORS.map((color,i)=><button type="button" key={color} aria-label={colorName(i)} aria-pressed={draft.color===color} className={'swatch '+(draft.color===color?'selected':'')} style={{background:color}} onClick={()=>setDraft(d=>({...d,color}))}>{draft.color===color&&<Checkmark size={18}/>}</button>)}</div></div>
+    <div className="rest-setting"><TextInput id="rest-seconds" labelText="Descanso entre séries (segundos)" helperText="Use 0 para desativar o timer." type="number" inputMode="numeric" min="0" max={MAX_REST_SECONDS} step="1" required value={restInput} onChange={e=>setRestInput(e.target.value)}/></div>
     {draft.groups.map((group,gi)=><section key={group.id} className="editor-group">
       <SectionHeading action={<div className="inline-controls"><IconButton label={'Mover '+group.name+' para cima'} onClick={()=>setDraft(d=>({...d,groups:move(d.groups,gi,-1)}))} disabled={gi===0}><ArrowUp/></IconButton><IconButton label={'Mover '+group.name+' para baixo'} onClick={()=>setDraft(d=>({...d,groups:move(d.groups,gi,1)}))} disabled={gi===draft.groups.length-1}><ArrowDown/></IconButton><IconButton label={'Remover '+group.name} onClick={()=>{if(!group.exercises.length||window.confirm('Remover este grupo e seus exercícios da ficha?'))setDraft(d=>({...d,groups:d.groups.filter(g=>g.id!==group.id)}));}}><TrashCan/></IconButton></div>}>{group.name}</SectionHeading>
       <div className="editor-exercises">{group.exercises.map((ex,ei)=><Tile className="editor-exercise" key={ex.id}>
@@ -132,7 +135,7 @@ function App(){
   const perform=async(fn:()=>Promise<void>)=>{if(busy)return;setBusy(true);setError('');try{await fn();}catch(err){setError((err as Error).message);}finally{setBusy(false);}};
   const go=(next:Page)=>{setError('');setPage(next);window.scrollTo({top:0,behavior:'auto'});setAtTop(window.scrollY<=2);};
   const edit=(template?:Template,copy=false)=>{
-    setInitialDraft(template?{name:copy?template.name+' (cópia)':template.name,color:template.color,groups:structuredClone(template.groups),...(copy?{newId:uid(),...(template.coverVersion?{copyCoverFrom:template.id}:{})}:{})}:emptyDraft(data?.templates.length||0));
+    setInitialDraft(template?{name:copy?template.name+' (cópia)':template.name,color:template.color,groups:structuredClone(template.groups),restSeconds:template.restSeconds??DEFAULT_REST_SECONDS,...(copy?{newId:uid(),...(template.coverVersion?{copyCoverFrom:template.id}:{})}:{})}:emptyDraft(data?.templates.length||0));
     setInitialCover(template?.coverVersion?{id:template.id,version:template.coverVersion}:null);
     setEditId(copy?null:template?.id||null);setEditorKey(k=>k+1);go('editor');
   };
@@ -140,9 +143,15 @@ function App(){
   const chooseDay=(d:string)=>{setDay(d);go('history');};
   const start=(template:Template)=>perform(async()=>{if(data?.active){go('active');return;}const active=await api.start(template.id);setData(d=>d?{...d,active,sessions:[active,...d.sessions]}:d);go('active');});
   const updateSession=(s:Session)=>setData(d=>d?{...d,active:s.status==='active'?s:null,sessions:s.status==='cancelled'?d.sessions.filter(x=>x.id!==s.id):d.sessions.map(x=>x.id===s.id?s:x)}:d);
-  const onCheck=(ex:Exercise,val:boolean)=>perform(async()=>{if(data?.active)updateSession(await api.check(data.active.id,ex.id,val));});
-  const finish=()=>perform(async()=>{if(!data?.active)return;const s=await api.finish(data.active.id);updateSession(s);setDay(s.day);go('history');});
-  const cancel=()=>perform(async()=>{if(!data?.active)return;updateSession(await api.cancel(data.active.id));go('today');});
+  const onCheck=async(ex:Exercise,val:boolean,setNumber?:number)=>{
+    if(busy||!data?.active)return null;
+    setBusy(true);setError('');
+    try{const next=await api.check(data.active.id,ex.id,val,setNumber);updateSession(next);return next;}
+    catch(err){setError((err as Error).message);return null;}
+    finally{setBusy(false);}
+  };
+  const finish=()=>perform(async()=>{if(!data?.active)return;const s=await api.finish(data.active.id);clearRestTimer(s.id);updateSession(s);setDay(s.day);go('history');});
+  const cancel=()=>perform(async()=>{if(!data?.active)return;const s=await api.cancel(data.active.id);clearRestTimer(s.id);updateSession(s);go('today');});
   const active=data?.active;
   const detail=data?.sessions.find(s=>s.id===detailId);
   const last=data?lastCompleted(data.sessions):undefined;
@@ -176,7 +185,7 @@ function App(){
         </>}
         {page==='editor'&&<DraftEditor key={editorKey} initial={initialDraft} initialCover={initialCover} templates={data.templates} editId={editId} busy={busy} onBack={()=>go('templates')} onSave={draft=>perform(async()=>{await api.save(draft,editId||undefined);await load();go('templates');})}/>}
         {page==='history'&&<History today={today} sessions={data.sessions} chosen={day} onChoose={setDay} onOpen={open}/>}
-        {page==='active'&&active&&<Active session={active} busy={busy} onCheck={onCheck} onFinish={finish} onCancel={cancel}/>}
+        {page==='active'&&active&&<Active key={active.id} session={active} busy={busy} onCheck={onCheck} onFinish={finish} onCancel={cancel}/>}
         {page==='active'&&!active&&<Tile className="empty-state"><h3>Nenhum treino em andamento</h3><Button onClick={()=>go('today')}>Voltar para hoje</Button></Tile>}
         {page==='detail'&&detail&&<><div className="subnav"><IconButton label="Voltar ao histórico" onClick={()=>go('history')}><ArrowLeft/></IconButton><StatusLabel session={detail}/></div><div className="page-heading"><p className="eyebrow">{formatDay(detail.day)}</p><h1>{detail.name}</h1><p className="muted">{detail.checked.length} de {exerciseCount(detail.groups)} exercícios marcados</p></div><ExerciseList session={detail} interactive={false} busy={false}/></>}
       </>}
@@ -187,3 +196,4 @@ function App(){
 }
 createRoot(document.getElementById('root')!).render(<App/>);
 if('serviceWorker'in navigator&&import.meta.env.PROD)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
+

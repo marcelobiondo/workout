@@ -15,6 +15,8 @@ Base oficial: @carbon/react. Temas Gray 100 (padrão) e Gray 10. Não recriar to
 
 ## Estado e acessibilidade
 - Status iniciado/concluído por texto e cor, não somente cor.
+- Cards de exercícios mantêm o check geral; toque no título/foto ou chevron para expandir séries individuais. O check geral fica indeterminado durante progresso parcial e completo ao marcar todas. Cardio continua simples. O histórico oferece o mesmo detalhe, somente leitura.
+- Timer de descanso aparece acima das ações de concluir/cancelar, com posição sticky no mobile e no rail desktop. Contagem regressiva, pausar/retomar, +15 s e pular; ao vencer, estado de conclusão. Tokens Carbon e raio de 8 px.
 - Indicador de progresso acessível; todos os controles têm rótulos.
 - O botão de marcar fica desabilitado enquanto persistimos a alteração; falhas são visíveis.
 - Exercício sem foto tem um ícone neutro, nunca uma ilustração que possa simular a execução incorreta.

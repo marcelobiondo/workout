@@ -1,7 +1,9 @@
 import {useEffect,useState,type CSSProperties,type ReactNode} from 'react';
 import {Button,Checkbox,Column,Grid,Tile} from '@carbon/react';
-import {ArrowLeft,ArrowRight,Calendar,Checkmark,ChevronLeft,ChevronRight,Edit,Home,Image as ImageIcon,List} from '@carbon/react/icons';
-import {addDays,defaultWorkoutCover,exerciseCount,formatDay,labelDays,weightLabel,type Exercise,type Group,type Session,type Template} from '../model.ts';
+import {ArrowLeft,ArrowRight,Calendar,Checkmark,ChevronDown,ChevronUp,ChevronLeft,ChevronRight,Edit,Home,Image as ImageIcon,List} from '@carbon/react/icons';
+import {addDays,completedSets,DEFAULT_REST_SECONDS,defaultWorkoutCover,exerciseCount,formatDay,labelDays,weightLabel,type Exercise,type Group,type Session,type Template} from '../model.ts';
+
+import {RestTimer,useRestTimer} from './RestTimer.tsx';
 
 export type Page='today'|'templates'|'history'|'active'|'editor'|'detail';
 export const NAV=[{id:'today',title:'Hoje',Icon:Home},{id:'templates',title:'Fichas',Icon:List},{id:'history',title:'Histórico',Icon:Calendar}] as const;
@@ -92,17 +94,45 @@ export function History({today,sessions,chosen,onChoose,onOpen}:{today:string;se
     </Column></Grid>
   </>;
 }
-export function ExerciseList({session,interactive,busy,onCheck}:{session:Session;interactive:boolean;busy:boolean;onCheck?:(ex:Exercise,val:boolean)=>void}){
+type ExerciseCheck=(ex:Exercise,val:boolean,setNumber?:number)=>void;
+export function ExerciseList({session,interactive,busy,onCheck}:{session:Session;interactive:boolean;busy:boolean;onCheck?:ExerciseCheck}){
+  const [expanded,setExpanded]=useState<Set<string>>(()=>new Set());
+  const toggle=(id:string)=>setExpanded(prev=>{const next=new Set(prev);if(next.has(id))next.delete(id);else next.add(id);return next;});
   return <>{session.groups.map(group=><section className="exercise-group" key={group.id}><SectionHeading>{group.name}<span className="count-label"> {group.exercises.length}</span></SectionHeading>
-    {group.exercises.map(ex=>{const checked=session.checked.includes(ex.id);return <Tile key={ex.id} className={'exercise-row '+(checked?'is-done':'')}><Photo exercise={ex}/><div className="exercise-info"><strong>{ex.name}</strong>{group.name==='Cardio'?<span className="muted">Duração</span>:<span className="muted">{ex.sets} {ex.sets===1?'série':'séries'} · {ex.reps} reps</span>}</div><div className="exercise-target"><strong>{group.name==='Cardio'?`${ex.durationMinutes??0} min`:weightLabel(ex.weight)}</strong>{interactive?<Checkbox id={'check-'+ex.id} labelText={'Concluir '+ex.name} hideLabel checked={checked} disabled={busy} onChange={(_,data)=>onCheck?.(ex,data.checked)}/>:<span title={checked?'Marcado como realizado':'Não marcado'} className={'read-check '+(checked?'complete':'')}>{checked?<Checkmark size={20}/>:<span className="unchecked-circle"/>}</span>}</div></Tile>;})}</section>)}</>;
+    {group.exercises.map(ex=>{
+      const cardio=group.name==='Cardio',checked=session.checked.includes(ex.id),sets=cardio?[]:completedSets(session,ex),open=!cardio&&expanded.has(ex.id);
+      const content=<><Photo exercise={ex}/><div className="exercise-info"><strong>{ex.name}</strong>{cardio?<span className="muted">Duração</span>:<span className="muted">{sets.length>0?sets.length+'/':''}{ex.sets} {ex.sets===1?'série':'séries'} · {ex.reps} reps</span>}</div></>;
+      return <Tile key={ex.id} className={'exercise-row '+(checked?'is-done':'')+(open?' is-expanded':'')}>
+        <div className="exercise-row-summary">
+          {cardio?<div className="exercise-summary-content">{content}</div>:<button type="button" className="exercise-expand-trigger" aria-expanded={open} aria-controls={'sets-'+ex.id} onClick={()=>toggle(ex.id)}>{content}{open?<ChevronUp size={20}/>:<ChevronDown size={20}/>}</button>}
+          <div className="exercise-target"><strong>{cardio?`${ex.durationMinutes??0} min`:weightLabel(ex.weight)}</strong>{interactive?<Checkbox id={'check-'+ex.id} labelText={'Concluir '+ex.name} hideLabel checked={checked} indeterminate={!cardio&&sets.length>0&&!checked} disabled={busy} onChange={(_,data)=>onCheck?.(ex,data.checked)}/>:<span title={checked?'Marcado como realizado':'Não marcado'} className={'read-check '+(checked?'complete':'')}>{checked?<Checkmark size={20}/>:<span className="unchecked-circle"/>}</span>}</div>
+        </div>
+        {open&&<div id={'sets-'+ex.id} className="exercise-sets" role="group" aria-label={'Séries de '+ex.name}>
+          {Array.from({length:ex.sets},(_,i)=>i+1).map(n=><div className="exercise-set-row" key={n}>
+            {interactive?<Checkbox id={'check-'+ex.id+'-set-'+n} labelText={'Série '+n} checked={sets.includes(n)} disabled={busy} onChange={(_,data)=>onCheck?.(ex,data.checked,n)}/>:<span className="set-read-label">{sets.includes(n)?<Checkmark size={18}/>:<span className="unchecked-circle"/>} Série {n}</span>}
+            <span className="muted">{ex.reps} reps</span>
+          </div>)}
+        </div>}
+      </Tile>;
+    })}</section>)}</>;
 }
-export function Active({session,busy,onCheck,onFinish,onCancel}:{session:Session;busy:boolean;onCheck:(ex:Exercise,val:boolean)=>void;onFinish:()=>void;onCancel:()=>void}){
+export function Active({session,busy,onCheck,onFinish,onCancel}:{session:Session;busy:boolean;onCheck:(ex:Exercise,val:boolean,setNumber?:number)=>Promise<Session|null>;onFinish:()=>void;onCancel:()=>void}){
   const total=exerciseCount(session.groups),done=session.checked.length,percent=total?100*done/total:0;
+  const timer=useRestTimer(session.id);
+  const check=async(ex:Exercise,val:boolean,setNumber?:number)=>{
+    const next=await onCheck(ex,val,setNumber);
+    if(!next)return;
+    if(setNumber!==undefined&&val&&setNumber<ex.sets&&!next.checked.includes(ex.id)){
+      timer.start(ex.id,setNumber,next.restSeconds??DEFAULT_REST_SECONDS);
+    }else if(timer.state?.exerciseId===ex.id&&(setNumber===undefined||next.checked.includes(ex.id)||(!val&&timer.state.setNumber===setNumber))){
+      timer.clear();
+    }
+  };
   return <>
     <div className="active-layout">
     <Tile className="progress-tile"><div className="progress-heading"><span>Exercícios realizados</span><strong>{done}/{total}</strong></div><div className="progress-track" role="progressbar" aria-label="Exercícios realizados" aria-valuenow={done} aria-valuemax={total} aria-valuemin={0}><span style={{width:percent+'%'}}/></div></Tile>
-    <div className="active-exercises"><ExerciseList session={session} interactive busy={busy} onCheck={onCheck}/></div>
-    <div className="finish-actions"><Button className="wide-button" disabled={busy} renderIcon={Checkmark} onClick={()=>{if(done===total||window.confirm(`Você marcou ${done} de ${total} exercícios. Concluir mesmo assim?`))onFinish();}}>Concluir treino</Button><Button kind="secondary" className="wide-button" disabled={busy} onClick={()=>{if(window.confirm('Cancelar este treino? Ele não aparecerá no histórico.'))onCancel();}}>Cancelar treino</Button></div>
+    <div className="active-exercises"><ExerciseList session={session} interactive busy={busy} onCheck={(ex,val,n)=>void check(ex,val,n)}/></div>
+    <div className="finish-actions">{timer.state&&<RestTimer state={timer.state} remaining={timer.remaining} onToggle={timer.toggle} onExtend={timer.extend} onSkip={timer.clear}/>}<Button className="wide-button" disabled={busy} renderIcon={Checkmark} onClick={()=>{if(done===total||window.confirm(`Você marcou ${done} de ${total} exercícios. Concluir mesmo assim?`))onFinish();}}>Concluir treino</Button><Button kind="secondary" className="wide-button" disabled={busy} onClick={()=>{if(window.confirm('Cancelar este treino? Ele não aparecerá no histórico.'))onCancel();}}>Cancelar treino</Button></div>
     </div>
   </>;
 }

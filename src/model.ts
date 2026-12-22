@@ -18,12 +18,14 @@ export const CATALOG: Record<string,string[]> = {
   Outros: []
 };
 
+export const DEFAULT_REST_SECONDS=60;
+export const MAX_REST_SECONDS=600;
 export type Exercise = { id: string; name: string; weight: number | null; sets: number; reps: string; durationMinutes?:number; photoId?: string };
 export type Group = { id:string; name:string; exercises:Exercise[] };
-export type Template = { id:string; name:string; color:string; groups:Group[]; createdAt:string; updatedAt:string; coverVersion?:string|null };
-export type Session = { id:string; templateId:string; name:string; color:string; groups:Group[]; day:string; startedAt:string; finishedAt:string|null; status:'active'|'completed'|'cancelled'; checked:string[]; coverVersion?:string|null };
+export type Template = { id:string; name:string; color:string; groups:Group[]; restSeconds?:number; createdAt:string; updatedAt:string; coverVersion?:string|null };
+export type Session = { id:string; templateId:string; name:string; color:string; groups:Group[]; day:string; startedAt:string; finishedAt:string|null; status:'active'|'completed'|'cancelled'; checked:string[]; checkedSets?:Record<string,number[]>; restSeconds?:number; coverVersion?:string|null };
 export type Bootstrap = { coverVersion?:string|null; user:{email:string;displayName:string}; templates:Template[]; sessions:Session[]; today:string; active:Session|null };
-export type Draft = Pick<Template,'name'|'color'|'groups'> & {newId?:string; coverChange?:string|null; copyCoverFrom?:string};
+export type Draft = Pick<Template,'name'|'color'|'groups'|'restSeconds'> & {newId?:string; coverChange?:string|null; copyCoverFrom?:string};
 export const uid = () => crypto.randomUUID();
 export function dateKey(date = new Date()) {
   return new Intl.DateTimeFormat('en-CA',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit'}).format(date);
@@ -49,3 +51,19 @@ export function formatDay(day:string, options:Intl.DateTimeFormatOptions={day:'n
   return new Intl.DateTimeFormat('pt-BR',{...options,timeZone:'UTC'}).format(new Date(day+'T12:00:00Z'));
 }
 export function weightLabel(weight:number|null) {return weight===null?'Sem carga':`${weight.toLocaleString('pt-BR')} kg`;}
+
+// Legacy completed exercises represent all their configured series.
+export function completedSets(session:Session,ex:Exercise):number[] {
+  return session.checkedSets?.[ex.id]??(session.checked.includes(ex.id)?Array.from({length:ex.sets},(_,i)=>i+1):[]);
+}
+export function changeExerciseCheck(session:Session,exercise:Exercise,checked:boolean,setNumber?:number):Session {
+  const checkedSets={...session.checkedSets};
+  const cardio=session.groups.some(g=>g.name==='Cardio'&&g.exercises.some(e=>e.id===exercise.id));
+  let complete=checked;
+  if(!cardio){
+    const sets=setNumber===undefined?(checked?Array.from({length:exercise.sets},(_,i)=>i+1):[]):checked?[...new Set([...completedSets(session,exercise),setNumber])]:completedSets(session,exercise).filter(n=>n!==setNumber);
+    checkedSets[exercise.id]=sets.sort((a,b)=>a-b);
+    complete=sets.length===exercise.sets;
+  }
+  return {...session,checked:complete?[...new Set([...session.checked,exercise.id])]:session.checked.filter(id=>id!==exercise.id),checkedSets};
+}

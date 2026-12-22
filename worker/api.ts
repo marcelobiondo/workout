@@ -1,4 +1,4 @@
-import { COLORS, MUSCLES, dateKey, type Group, type Draft, type Template, type Session, type Exercise } from '../src/model.ts';
+import { COLORS, MUSCLES, dateKey, DEFAULT_REST_SECONDS, MAX_REST_SECONDS, changeExerciseCheck, type Group, type Draft, type Template, type Session, type Exercise } from '../src/model.ts';
 
 export interface Statement {
   bind(...values:unknown[]):Statement;
@@ -59,13 +59,23 @@ export function validateDraft(v:unknown):Draft {
     return {id,name:groupName,exercises};
   });
   if(new Set(groups.map(g=>g.name)).size!==groups.length)return invalid('Use cada grupo de exercícios apenas uma vez.');
-  return {name,color,groups};
+  const restSeconds=data.restSeconds===undefined?DEFAULT_REST_SECONDS:data.restSeconds;
+  if(typeof restSeconds!=='number'||!Number.isInteger(restSeconds)||restSeconds<0||restSeconds>MAX_REST_SECONDS)return invalid('Informe um descanso de 0 a 600 segundos.');
+  return {name,color,groups,restSeconds};
 }
 type Row={id:string;name:string;color:string;groups_json:string;created_at:string;updated_at:string;template_id:string;day:string;started_at:string;finished_at:string|null;status:Session['status'];cover_version?:string|null};
 type CheckRow={session_id:string;exercise_id:string};
-const toTemplate=(r:Row):Template=>({id:r.id,name:r.name,color:r.color,groups:JSON.parse(r.groups_json),createdAt:r.created_at,updatedAt:r.updated_at,coverVersion:r.cover_version??null});
-const toSession=(r:Row,checks:CheckRow[]):Session=>({id:r.id,templateId:r.template_id,name:r.name,color:r.color,groups:JSON.parse(r.groups_json),day:r.day,startedAt:r.started_at,finishedAt:r.finished_at,status:r.status,checked:checks.filter(c=>c.session_id===r.id).map(c=>c.exercise_id),coverVersion:r.cover_version??null});
-async function getSession(db:Database,id:string,owner:string) {const row=await db.prepare('SELECT s.*,p.created_at AS cover_version FROM sessions s LEFT JOIN photos p ON p.id=\'template-cover:\'||s.template_id AND p.owner_key=s.owner_key WHERE s.id = ? AND s.owner_key = ?').bind(id,owner).first<Row>();if(!row)throw new HttpError(404,'Treino não encontrado.');const checks=await db.prepare('SELECT c.session_id,c.exercise_id FROM session_checks c JOIN sessions s ON s.id=c.session_id WHERE c.session_id = ? AND s.owner_key = ?').bind(id,owner).all<CheckRow>();return toSession(row,checks.results);}
+// Versioned JSON payloads keep existing D1 records and legacy check rows readable.
+type WorkoutPayload={groups:Group[];restSeconds:number;checked?:string[];checkedSets?:Record<string,number[]>};
+function readWorkout(raw:string):WorkoutPayload {
+  const value=JSON.parse(raw) as Group[]|WorkoutPayload;
+  return Array.isArray(value)?{groups:value,restSeconds:DEFAULT_REST_SECONDS}:value;
+}
+const writeTemplate=(draft:Draft)=>JSON.stringify({groups:draft.groups,restSeconds:draft.restSeconds??DEFAULT_REST_SECONDS});
+const toTemplate=(r:Row):Template=>{const {groups,restSeconds}=readWorkout(r.groups_json);return {id:r.id,name:r.name,color:r.color,groups,restSeconds,createdAt:r.created_at,updatedAt:r.updated_at,coverVersion:r.cover_version??null};};
+const toSession=(r:Row,checks:CheckRow[]):Session=>{const {groups,restSeconds,checked,checkedSets}=readWorkout(r.groups_json);return {id:r.id,templateId:r.template_id,name:r.name,color:r.color,groups,restSeconds,day:r.day,startedAt:r.started_at,finishedAt:r.finished_at,status:r.status,checked:checked??checks.filter(c=>c.session_id===r.id).map(c=>c.exercise_id),checkedSets:checkedSets??{},coverVersion:r.cover_version??null};};
+async function getSessionRecord(db:Database,id:string,owner:string) {const row=await db.prepare("SELECT s.*,p.created_at AS cover_version FROM sessions s LEFT JOIN photos p ON p.id='template-cover:'||s.template_id AND p.owner_key=s.owner_key WHERE s.id = ? AND s.owner_key = ?").bind(id,owner).first<Row>();if(!row)throw new HttpError(404,'Treino não encontrado.');const checks=await db.prepare('SELECT c.session_id,c.exercise_id FROM session_checks c JOIN sessions s ON s.id=c.session_id WHERE c.session_id = ? AND s.owner_key = ?').bind(id,owner).all<CheckRow>();return {row,workout:toSession(row,checks.results)};}
+async function getSession(db:Database,id:string,owner:string){return (await getSessionRecord(db,id,owner)).workout;}
 async function checkPhotoIds(db:Database,draft:Draft,owner:string) {for(const id of new Set(draft.groups.flatMap(g=>g.exercises.map(e=>e.photoId).filter(Boolean)))){if(!await db.prepare('SELECT id FROM photos WHERE id = ? AND owner_key = ?').bind(id,owner).first())throw new HttpError(400,'Imagem não encontrada.');}}
 const PATH_ID='([0-9a-f-]{36})';
 const templatePath=new RegExp('^/api/templates/'+PATH_ID+'$','i');
@@ -129,7 +139,7 @@ export async function handleApi(req:Request,env:Env,identity:Identity):Promise<R
       const id=raw.newId===undefined?crypto.randomUUID():ensureId(raw.newId),now=new Date().toISOString();
       if(await db.prepare('SELECT id FROM templates WHERE id=?').bind(id).first())throw new HttpError(409,'Não foi possível criar esta ficha. Abra uma nova ficha.');
       const statement=db.prepare('INSERT INTO templates(id,name,color,groups_json,created_at,updated_at,owner_key) VALUES(?,?,?,?,?,?,?)')
-        .bind(id,draft.name,draft.color,JSON.stringify(draft.groups),now,now,owner);
+        .bind(id,draft.name,draft.color,writeTemplate(draft),now,now,owner);
       await saveTemplate(db,statement,templateCoverMutation(db,id,owner,raw,now,true));
       return json({id},201);
     }
@@ -142,7 +152,7 @@ export async function handleApi(req:Request,env:Env,identity:Identity):Promise<R
       const id=ensureId(tpl[1]),raw=await body(req,500_000),draft=validateDraft(raw);await checkPhotoIds(db,draft,owner);
       const now=new Date().toISOString();
       const statement=db.prepare('UPDATE templates SET name=?, color=?, groups_json=?, updated_at=? WHERE id=? AND owner_key=? AND archived_at IS NULL')
-        .bind(draft.name,draft.color,JSON.stringify(draft.groups),now,id,owner);
+        .bind(draft.name,draft.color,writeTemplate(draft),now,id,owner);
       const result=await saveTemplate(db,statement,templateCoverMutation(db,id,owner,raw,now,false));
       if(!result.meta.changes)throw new HttpError(404,'Ficha não encontrada.');
       return json({id});
@@ -169,14 +179,25 @@ export async function handleApi(req:Request,env:Env,identity:Identity):Promise<R
     const session=path.match(sessionPath);
     if(session&&method==='POST') {
       const id=ensureId(session[1]),action=session[2];
-      const workout=await getSession(db,id,owner);
+      const {workout,row}=await getSessionRecord(db,id,owner);
       if(workout.status!=='active')throw new HttpError(409,'Esse treino já foi encerrado.');
       if(action==='check') {
-        const {exerciseId,checked}=await body(req);
+        const {exerciseId,checked,setNumber}=await body(req);
         const eid=ensureId(exerciseId);
-        if(typeof checked!=='boolean'||!workout.groups.some(g=>g.exercises.some(e=>e.id===eid)))return invalid('Exercício inválido.');
-        if(checked)await db.prepare("INSERT OR IGNORE INTO session_checks(session_id,exercise_id) SELECT id,? FROM sessions WHERE id=? AND owner_key=? AND status='active'").bind(eid,id,owner).run();
-        else await db.prepare("DELETE FROM session_checks WHERE session_id=? AND exercise_id=? AND EXISTS(SELECT 1 FROM sessions WHERE id=? AND owner_key=? AND status='active')").bind(id,eid,id,owner).run();
+        const group=workout.groups.find(g=>g.exercises.some(e=>e.id===eid)),exercise=group?.exercises.find(e=>e.id===eid);
+        if(typeof checked!=='boolean'||!exercise)return invalid('Exercício inválido.');
+        if(setNumber!==undefined&&(group?.name==='Cardio'||typeof setNumber!=='number'||!Number.isInteger(setNumber)||setNumber<1||setNumber>exercise.sets))return invalid('Série inválida.');
+        // Compare-and-swap prevents concurrent devices from silently overwriting each other's checks.
+        let current=workout,raw=row.groups_json;
+        for(let attempt=0;attempt<5;attempt++){
+          if(current.status!=='active')throw new HttpError(409,'Esse treino já foi encerrado.');
+          const next=changeExerciseCheck(current,exercise,checked,setNumber as number|undefined);
+          const payload=JSON.stringify({groups:next.groups,restSeconds:next.restSeconds,checked:next.checked,checkedSets:next.checkedSets});
+          const result=await db.prepare("UPDATE sessions SET groups_json=? WHERE id=? AND owner_key=? AND status='active' AND groups_json=?").bind(payload,id,owner,raw).run();
+          if(result.meta.changes)return json(next);
+          const fresh=await getSessionRecord(db,id,owner);current=fresh.workout;raw=fresh.row.groups_json;
+        }
+        throw new HttpError(409,'O treino foi atualizado em outro dispositivo. Tente novamente.');
       } else {
         const result=await db.prepare("UPDATE sessions SET status=?,finished_at=? WHERE id=? AND owner_key=? AND status='active'").bind(action==='finish'?'completed':'cancelled',new Date().toISOString(),id,owner).run();
         if(!result.meta.changes)throw new HttpError(409,'Esse treino já foi encerrado.');
