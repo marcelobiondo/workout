@@ -1,0 +1,43 @@
+// Workout shape is additive: keep Carbon's colors, states, sizing and focus.
+@mixin components {
+  :root {
+    --workout-radius: 8px;
+  }
+
+  .cds--btn,
+  .cds--text-input,
+  .cds--select-input,
+  .cds--text-area,
+  .cds--tile,
+  .cds--inline-notification,
+  .icon-button,
+  .day-tile,
+  .month,
+  .month-day,
+  .session-row,
+  .exercise-photo,
+  .swatch,
+  .status,
+  .hero-photo-button,
+  .editor-cover-preview {
+    border-radius: var(--workout-radius);
+  }
+
+  // Seamless card accent and action surfaces without clipping keyboard focus.
+  .workout-card .color-band {
+    border-start-start-radius: calc(var(--workout-radius) - 1px);
+    border-end-start-radius: calc(var(--workout-radius) - 1px);
+  }
+  .workout-card:has(.card-actions) .color-band {
+    border-end-start-radius: 0;
+  }
+  .workout-card .start-icon {
+    border-radius: 0 calc(var(--workout-radius) - 1px) calc(var(--workout-radius) - 1px) 0;
+  }
+  .progress-track, .progress-track span {
+    border-radius: var(--workout-radius);
+  }
+
+  // Header, full-bleed hero and tab bar retain their edge-to-edge geometry.
+  // Checkboxes retain their native Carbon shape and indicators.
+}

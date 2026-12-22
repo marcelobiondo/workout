@@ -10,7 +10,7 @@ Base oficial: @carbon/react. Temas Gray 100 (padrão) e Gray 10. Não recriar to
 - Treino ativo: hero com capa da ficha, título, grupos, voltar e status; a topbar volta à superfície opaca durante scroll. Cinco fotos padrão distribuídas por UUID de ficha, com opção de personalização no editor.
 - Cabeçalhos de página 28–40 px, títulos de seção 20 px, carga em destaque junto ao check. No desktop, treino ativo tem lista à esquerda, progresso e conclusão à direita; editor agrupa exercícios em duas colunas.
 - Grids de calendário de 7 colunas, hoje à direita na Home, dias anteriores com círculos coloridos.
-- Cards com superfícies retangulares e linha lateral referente à cor da ficha. Sem bordas arredondadas decorativas.
+- Cards com linha lateral referente à cor da ficha e cantos de 8 px. Use `--workout-radius` para a forma dos componentes. Header, hero de largura total e navegação fixa permanecem de ponta a ponta. Checkboxes mantêm o desenho Carbon.
 - Alvos de toque principais de no mínimo 44px. Ações de remoção e cancelamento pedem confirmação.
 
 ## Estado e acessibilidade
@@ -23,3 +23,10 @@ Base oficial: @carbon/react. Temas Gray 100 (padrão) e Gray 10. Não recriar to
 
 ## Marca
 Wordmark Workout com ponto azul, três barras inclinadas. Ícones PWA PNG de 192px e 512px, originais, gerados de forma determinística. Sem marcas de terceiros na identidade.
+
+## Storybook e arquitetura
+- `src/design-system/styles/_foundation.scss`: importação oficial do Carbon, temas e base compartilhada; não duplicar os tokens de cor, tipografia ou espaçamento.
+- `src/design-system/styles/_shape.scss`: camada de forma Workout, aplicada após o Carbon (8 px).
+- `src/design-system/patterns.tsx`: componentes reais do produto, reutilizados nas stories. As stories usam apenas fixtures fictícias, sem requisições de API ou dados pessoais.
+- `src/design-system/stories/`: catálogo de foundations, componentes Carbon e patterns do Workout. Alternar Gray 10/100 pelo seletor Tema.
+- `npm run storybook`: ambiente de trabalho local. `npm run build-storybook`: catálogo estático. O build de produção inclui o catálogo em `dist/storybook`.

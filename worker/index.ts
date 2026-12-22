@@ -11,7 +11,7 @@ export default {
       let keys=jwks.get(team);
       if(!keys){keys=createRemoteJWKSet(new URL(team+'/cdn-cgi/access/certs'));jwks.set(team,keys);}
       const {payload}=await jwtVerify(token,keys,{issuer:team,audience,algorithms:['RS256'],requiredClaims:['exp','iat','sub','email']});
-      return payload;
+      return {email:payload.email};
     });
     if(identity instanceof Response)return identity;
     return handleApi(req,env,identity);

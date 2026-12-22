@@ -1,32 +1,8 @@
-@use '@carbon/react/scss/themes' as carbon-themes;
-@use '@carbon/react/scss/theme' as carbon-theme;
+@use '@carbon/react/scss/config' with ($font-path: '@ibm/plex');
 @use '@carbon/react/scss/breakpoint' as carbon-breakpoint;
-@use '@carbon/react';
+@use './design-system/styles/foundation';
+@use './design-system/styles/shape';
 
-// Explicitly emit the theme tokens so custom shell surfaces cannot resolve
-// to transparent when GlobalTheme changes the active theme.
-:root, html[data-theme=g100] {
-  @include carbon-theme.theme(carbon-themes.$g100);
-  --workout-shell-bg: var(--cds-background, #161616);
-  --workout-shell-surface: var(--cds-layer-01, #262626);
-  --workout-shell-border: var(--cds-border-subtle-00, #393939);
-}
-html[data-theme=g10] {
-  @include carbon-theme.theme(carbon-themes.$g10);
-  --workout-shell-bg: var(--cds-background, #f4f4f4);
-  --workout-shell-surface: var(--cds-layer-01, #ffffff);
-  --workout-shell-border: var(--cds-border-subtle-00, #e0e0e0);
-}
-
-
-* { box-sizing: border-box; }
-html { min-height:100%; background:#161616; color-scheme: dark; }
-html[data-theme=g10] { background:#f4f4f4; color-scheme:light; }
-body { margin:0; font-family:'IBM Plex Sans',Arial,sans-serif; }
-button, input, select { font:inherit; }
-button { cursor:pointer; }
-button:disabled { cursor:not-allowed; }
-:focus-visible { outline:2px solid var(--cds-focus,#78a9ff);outline-offset:2px; }
 .app-shell { min-height:100dvh; background:var(--workout-shell-bg);color:var(--cds-text-primary); isolation:isolate; }
 .app-header { position:sticky;z-index:20;top:0; padding-top:env(safe-area-inset-top,0px);background-color:var(--workout-shell-surface,#262626);border-bottom:1px solid var(--workout-shell-border,#393939); }
 .header-inner {width:100%;max-width:1440px;margin:0 auto;min-height:64px;padding:8px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px;}
@@ -342,3 +318,5 @@ html[data-theme=g10] { --hero-bg-rgb:244 244 244; }
   .active-with-hero .active-body {padding-top:32px;}
   .editor-cover {max-width:640px;}
 }
+
+@include shape.components;

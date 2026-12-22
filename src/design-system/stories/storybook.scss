@@ -1,0 +1,27 @@
+@use '@carbon/react/scss/type' as carbon-type;
+.ds-preview .ds-heading-05 { @include carbon-type.type-style('heading-05'); }
+.ds-preview .ds-heading-03 { @include carbon-type.type-style('heading-03'); }
+.ds-preview {
+  color: var(--cds-text-primary);
+  background: var(--cds-background);
+  font-family: 'IBM Plex Sans', Arial, sans-serif;
+  min-width: 0;
+}
+.ds-stack { display: grid; gap: 16px; max-width: 520px; }
+.ds-row { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.ds-foundations { display: grid; gap: 24px; max-width: 800px; }
+.ds-foundations h2 { font-size: 20px; font-weight: 500; margin-bottom: 12px; }
+.ds-foundation-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px,1fr)); gap: 12px; }
+.ds-sample { display: grid; gap: 8px; min-width: 0; padding: 12px; }
+.ds-sample code { font-size: 11px; overflow-wrap: anywhere; color: var(--cds-text-secondary); }
+.ds-swatch { height: 56px; border: 1px solid var(--cds-border-subtle); border-radius: var(--workout-radius); }
+.ds-shape-sample { min-height: 80px; border: 1px solid var(--cds-border-subtle); background: var(--cds-layer-01); display: grid; place-items: center; }
+.ds-pattern { max-width: 460px; }
+.ds-pattern-wide { max-width: 840px; }
+.ds-preview .ds-nav-wrap { position: relative; border: 1px solid var(--cds-border-subtle); }
+.ds-preview .ds-nav-wrap .bottom-nav { position: static; display: grid; padding: 0; }
+.ds-preview .ds-hero-wrap { position: relative; }
+.ds-preview .ds-hero-wrap .today-hero { margin-top: 0; padding-top: 0; }
+.ds-preview .ds-hero-wrap .hero-inner { padding: 20px; }
+.ds-preview .ds-hero-wrap .app-header { position: absolute; }
+.ds-preview .finish-actions { position: static; }

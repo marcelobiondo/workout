@@ -10,14 +10,14 @@ Workout é um aplicativo pessoal de treinos pensado para simplificar a rotina na
 
 ## Como funciona
 
-1. **Monte suas fichas:** combine grupos musculares e escolha os exercícios, cargas, séries e repetições.
+1. **Monte suas fichas:** combine grupos de exercícios e escolha cargas, séries, repetições ou duração para cardio.
 2. **Escolha o treino do dia:** consulte os últimos sete dias e decida qual ficha faz sentido para hoje.
 3. **Treine:** marque cada exercício uma única vez, quando terminar.
 4. **Conclua:** registre a sessão e acompanhe sua evolução pelo histórico.
 
 ## Funcionalidades
 
-- Fichas personalizadas com múltiplos grupos musculares.
+- Fichas personalizadas com múltiplos grupos de exercícios, inclusive cardio, e capas fotográficas.
 - Catálogo de exercícios, cadastro personalizado e imagens opcionais.
 - Criação, edição, duplicação e arquivamento de fichas.
 - Treino ativo com checklist e indicador de progresso.
@@ -51,6 +51,10 @@ npm run build
 ```
 
 Os testes utilizam um banco SQLite em memória, sem acessar dados de produção.
+
+## Design system
+
+[Storybook do Workout](https://workout.marcelobiondo.com.br/storybook/) — catálogo privado de componentes, foundations e patterns do app, com os temas claro e escuro. Para desenvolver localmente após `npm install`, execute `npm run storybook` e abra `http://localhost:6006`.
 
 ## Documentação
 
