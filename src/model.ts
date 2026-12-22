@@ -1,6 +1,11 @@
 export const TZ = 'America/Sao_Paulo';
 export const MUSCLES = ['Peito','Costas','Bíceps','Tríceps','Ombros','Quadríceps','Posterior de coxa','Glúteos','Adutores','Panturrilhas','Abdômen','Antebraços','Cardio','Outros'] as const;
 export const COLORS = ['#4589ff','#42be65','#be95ff','#ff832b','#ee5396','#3ddbd9','#f1c21b'] as const;
+// Pick a different existing calendar color; the selected hex is saved normally.
+export function randomWorkoutColor(current:string,random:()=>number=Math.random):typeof COLORS[number] {
+  const options=COLORS.filter(color=>color!==current);
+  return options[Math.floor(random()*options.length)];
+}
 export const CATALOG: Record<string,string[]> = {
   Peito: ['Supino reto','Supino inclinado','Supino com halteres','Crucifixo','Peck deck','Crossover','Flexão de braço'],
   Costas: ['Puxada alta','Puxada neutra','Remada baixa','Remada curvada','Remada unilateral','Barra fixa','Pullover na polia'],

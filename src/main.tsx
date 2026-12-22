@@ -5,13 +5,13 @@ import {Add,ArrowLeft,ArrowRight,Calendar,Checkmark,ChevronLeft,ChevronRight,Edi
 import {api,uploadPhoto,uploadCover,prepareWorkoutCover} from './client.ts';
 import {addDays,CATALOG,COLORS,dateKey,DEFAULT_REST_SECONDS,MAX_REST_SECONDS,dayDiff,defaultWorkoutCover,exerciseCount,formatDay,labelDays,MUSCLES,newExercise,uid,weightLabel,type Bootstrap,type Draft,type Exercise,type Group,type Session,type Template} from './model.ts';
 import './styles.scss';
+import {WorkoutColorPicker} from './design-system/WorkoutColorPicker.tsx';
 import {clearRestTimer} from './design-system/RestTimer.tsx';
 import {SettingsDrawer,homeCoverUrl,DEFAULT_HOME_COVER} from './design-system/SettingsDrawer.tsx';
 
 import {Active,ExerciseList,History,IconButton,lastCompleted,NAV,Navigation,Photo,SectionHeading,StatusLabel,templateCoverUrl,WeekStrip,WorkoutCard,WorkoutCoverImage,WorkoutHero,type Page} from './design-system/patterns.tsx';
 
 type EditorCover={id:string;version:string}|null;
-const colorName=(i:number)=>['Azul','Verde','Roxo','Laranja','Rosa','Turquesa','Amarelo'][i];
 const emptyDraft=(index:number):Draft=>({newId:uid(),name:'',color:COLORS[index%COLORS.length],groups:[],restSeconds:DEFAULT_REST_SECONDS});
 
 function DraftEditor({initial,initialCover,templates,editId,busy,onSave,onBack}:{initial:Draft;initialCover:EditorCover;templates:Template[];editId:string|null;busy:boolean;onSave:(d:Draft)=>void;onBack:()=>void}){
@@ -50,7 +50,7 @@ function DraftEditor({initial,initialCover,templates,editId,busy,onSave,onBack}:
         </div>
       </div>
     </div>
-    <div className="color-picker"><span className="field-label">Cor no calendário</span><div className="swatches">{COLORS.map((color,i)=><button type="button" key={color} aria-label={colorName(i)} aria-pressed={draft.color===color} className={'swatch '+(draft.color===color?'selected':'')} style={{background:color}} onClick={()=>setDraft(d=>({...d,color}))}>{draft.color===color&&<Checkmark size={18}/>}</button>)}</div></div>
+    <WorkoutColorPicker value={draft.color} onChange={color=>setDraft(d=>({...d,color}))}/>
     <div className="rest-setting"><TextInput id="rest-seconds" labelText="Descanso entre séries (segundos)" helperText="Use 0 para desativar o timer." type="number" inputMode="numeric" min="0" max={MAX_REST_SECONDS} step="1" required value={restInput} onChange={e=>setRestInput(e.target.value)}/></div>
     {draft.groups.map((group,gi)=><section key={group.id} className="editor-group">
       <SectionHeading action={<div className="inline-controls"><IconButton label={'Mover '+group.name+' para cima'} onClick={()=>setDraft(d=>({...d,groups:move(d.groups,gi,-1)}))} disabled={gi===0}><ArrowUp/></IconButton><IconButton label={'Mover '+group.name+' para baixo'} onClick={()=>setDraft(d=>({...d,groups:move(d.groups,gi,1)}))} disabled={gi===draft.groups.length-1}><ArrowDown/></IconButton><IconButton label={'Remover '+group.name} onClick={()=>{if(!group.exercises.length||window.confirm('Remover este grupo e seus exercícios da ficha?'))setDraft(d=>({...d,groups:d.groups.filter(g=>g.id!==group.id)}));}}><TrashCan/></IconButton></div>}>{group.name}</SectionHeading>
