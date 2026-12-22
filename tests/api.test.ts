@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {handleApi,validateDraft,type Database,type Statement} from '../worker/api.ts';
-import {dateKey,addDays,dayDiff,exerciseCount,COLORS,randomWorkoutColor,type Draft} from '../src/model.ts';
+import {dateKey,addDays,dayDiff,exerciseCount,COLORS,RANDOM_COLORS,isWorkoutColor,randomWorkoutColor,type Draft} from '../src/model.ts';
 
 function makeDb(migrate=true){
   const sqlite=new DatabaseSync(':memory:');
@@ -314,10 +314,14 @@ test('concurrent series checks from two devices are merged without lost progress
 });
 
 test('random color selects every alternative in the palette and preserves session history after editing',async()=>{
-  for(const current of COLORS){
-    const options=COLORS.filter(color=>color!==current);
+  assert.equal(RANDOM_COLORS.length,250);
+  assert.equal(new Set(RANDOM_COLORS).size,250);
+  assert.ok(RANDOM_COLORS.every(c=>/^#[0-9a-f]{6}$/.test(c)&&isWorkoutColor(c)&&!COLORS.includes(c as typeof COLORS[number])));
+  for(const current of [COLORS[0],RANDOM_COLORS[0]]){
+    const options=RANDOM_COLORS.filter(color=>color!==current);
     assert.deepEqual(options.map((_,i)=>randomWorkoutColor(current,()=>(i+0.5)/options.length)),options);
   }
+  assert.equal(isWorkoutColor('red; background:url()'),false);
   const {db,sqlite}=makeDb(),f=fixture(),original=f.color;
   const created=await call(db,'/api/templates','POST',f);
   const id=created.data.id;

@@ -1,8 +1,9 @@
 import {useEffect,useState,type CSSProperties,type ReactNode} from 'react';
 import {Button,Checkbox,Column,Grid,Tile} from '@carbon/react';
-import {ArrowLeft,ArrowRight,Calendar,Checkmark,ChevronDown,ChevronUp,ChevronLeft,ChevronRight,Edit,Home,Image as ImageIcon,List} from '@carbon/react/icons';
+import {ArrowLeft,ArrowRight,Calendar,Checkmark,ChevronDown,ChevronUp,ChevronLeft,ChevronRight,Edit,Home,List} from '@carbon/react/icons';
 import {addDays,completedSets,DEFAULT_REST_SECONDS,defaultWorkoutCover,exerciseCount,formatDay,labelDays,weightLabel,type Exercise,type Group,type Session,type Template} from '../model.ts';
 
+import {Photo} from './ExercisePhoto.tsx';
 import {RestTimer,useRestTimer} from './RestTimer.tsx';
 
 export type Page='today'|'templates'|'history'|'active'|'editor'|'detail';
@@ -10,11 +11,7 @@ export const NAV=[{id:'today',title:'Hoje',Icon:Home},{id:'templates',title:'Fic
 const compactDay=(day:string)=>formatDay(day,{weekday:'short'}).replace('.','').replace('-feira','');
 const groupsLabel=(groups:Group[])=>groups.map(g=>g.name).join(' · ');
 export const lastCompleted=(sessions:Session[],id?:string)=>sessions.find(s=>s.status==='completed'&&(!id||s.templateId===id));
-export function Photo({exercise}:{exercise:Exercise}){
-  const [broken,setBroken]=useState(false);
-  useEffect(()=>setBroken(false),[exercise.photoId]);
-  return <div className="exercise-photo">{exercise.photoId&&!broken?<img src={'/api/photos/'+exercise.photoId} alt={exercise.name} loading="lazy" onError={()=>setBroken(true)}/>:<ImageIcon size={24} aria-hidden="true"/>}</div>;
-}
+export {Photo};
 export function IconButton({label,children,onClick,disabled=false,className=''}:{label:string;children:ReactNode;onClick:()=>void;disabled?:boolean;className?:string}){
   return <button type="button" title={label} aria-label={label} className={'icon-button '+className} disabled={disabled} onClick={onClick}>{children}</button>;
 }
@@ -101,9 +98,10 @@ export function ExerciseList({session,interactive,busy,onCheck}:{session:Session
   return <>{session.groups.map(group=><section className="exercise-group" key={group.id}><SectionHeading>{group.name}<span className="count-label"> {group.exercises.length}</span></SectionHeading>
     {group.exercises.map(ex=>{
       const cardio=group.name==='Cardio',checked=session.checked.includes(ex.id),sets=cardio?[]:completedSets(session,ex),open=!cardio&&expanded.has(ex.id);
-      const content=<><Photo exercise={ex}/><div className="exercise-info"><strong>{ex.name}</strong>{cardio?<span className="muted">Duração</span>:<span className="muted">{sets.length>0?sets.length+'/':''}{ex.sets} {ex.sets===1?'série':'séries'} · {ex.reps} reps</span>}</div></>;
+      const content=<><div className="exercise-info"><strong>{ex.name}</strong>{cardio?<span className="muted">Duração</span>:<span className="muted">{sets.length>0?sets.length+'/':''}{ex.sets} {ex.sets===1?'série':'séries'} · {ex.reps} reps</span>}</div></>;
       return <Tile key={ex.id} className={'exercise-row '+(checked?'is-done':'')+(open?' is-expanded':'')}>
         <div className="exercise-row-summary">
+          <Photo exercise={ex}/>
           {cardio?<div className="exercise-summary-content">{content}</div>:<button type="button" className="exercise-expand-trigger" aria-expanded={open} aria-controls={'sets-'+ex.id} onClick={()=>toggle(ex.id)}>{content}{open?<ChevronUp size={20}/>:<ChevronDown size={20}/>}</button>}
           <div className="exercise-target"><strong>{cardio?`${ex.durationMinutes??0} min`:weightLabel(ex.weight)}</strong>{interactive?<Checkbox id={'check-'+ex.id} labelText={'Concluir '+ex.name} hideLabel checked={checked} indeterminate={!cardio&&sets.length>0&&!checked} disabled={busy} onChange={(_,data)=>onCheck?.(ex,data.checked)}/>:<span title={checked?'Marcado como realizado':'Não marcado'} className={'read-check '+(checked?'complete':'')}>{checked?<Checkmark size={20}/>:<span className="unchecked-circle"/>}</span>}</div>
         </div>

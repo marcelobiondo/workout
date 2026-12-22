@@ -25,3 +25,8 @@
 .ds-preview .ds-hero-wrap .hero-inner { padding: 20px; }
 .ds-preview .ds-hero-wrap .app-header { position: absolute; }
 .ds-preview .finish-actions { position: static; }
+.exercise-illustration-catalog {display:grid;gap:24px;max-width:1000px;}
+.exercise-illustration-catalog h2 {font-size:20px;margin-bottom:12px;}
+.exercise-illustration-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:12px;}
+.exercise-illustration-sample {display:flex;flex-direction:column;gap:8px;}
+.exercise-illustration-sample .exercise-photo {width:100%;height:auto;aspect-ratio:1;}

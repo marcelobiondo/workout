@@ -12,7 +12,7 @@ Base oficial: @carbon/react. Temas Gray 100 (padrão) e Gray 10. Não recriar to
 - Grids de calendário de 7 colunas, hoje à direita na Home, dias anteriores com círculos coloridos.
 - Cards com linha lateral referente à cor da ficha e cantos de 8 px. Use `--workout-radius` para a forma dos componentes. Header, hero de largura total e navegação fixa permanecem de ponta a ponta. Checkboxes mantêm o desenho Carbon.
 - Botões de texto usam o token Carbon body-compact-02 (16 px), com texto e ícone centralizados como um conjunto, ícone na sequência e espaçamento de 8 px. Variantes, foco e estados do Carbon são preservados. Botões exclusivamente de ícone ficam inalterados.
-- Seletor de cor da ficha usa as sete cores do calendário; Aleatório sorteia uma cor diferente da selecionada na hora, deixando a cor sorteada visível e editável.
+- Seletor de cor da ficha usa as sete cores do calendário; O último swatch, em degradê multicolorido, sorteia uma cor distinta entre 250 opções adicionais e mostra a cor selecionada no centro. As sete cores fixas continuam disponíveis.
 - Alvos de toque principais de no mínimo 44px. Ações de remoção e cancelamento pedem confirmação.
 
 ## Estado e acessibilidade
@@ -21,7 +21,8 @@ Base oficial: @carbon/react. Temas Gray 100 (padrão) e Gray 10. Não recriar to
 - Timer de descanso aparece acima das ações de concluir/cancelar, com posição sticky no mobile e no rail desktop. Contagem regressiva, pausar/retomar, +15 s e pular; ao vencer, estado de conclusão. Tokens Carbon e raio de 8 px.
 - Indicador de progresso acessível; todos os controles têm rótulos.
 - O botão de marcar fica desabilitado enquanto persistimos a alteração; falhas são visíveis.
-- Exercício sem foto tem um ícone neutro, nunca uma ilustração que possa simular a execução incorreta.
+- Exercícios do catálogo têm uma ilustração de referência original gerada por IA, com foto personalizada prioritária. A miniatura é um botão independente da expansão das séries; abre um modal com título, imagem ampliada, fechamento por botão, Escape ou backdrop. Exercícios personalizados sem correspondência segura ou foto própria mantêm o ícone neutro.
+- Ilustrações ilustram a identidade do movimento, não substituem instrução de técnica. Atlases JPEG com células proporcionais são reutilizados na miniatura e no modal; não há migração de dados nem upload privado necessário para o catálogo.
 - Campos obrigatórios são validados tanto no cliente quanto no servidor.
 - Histórico contém o snapshot das cargas originais.
 

@@ -119,6 +119,8 @@
 .swatches {display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:11px 0;}
 .swatch {width:36px;height:36px;border:0;color:#161616;display:grid;place-items:center;}
 .swatch.selected {outline:2px solid var(--cds-focus);outline-offset:3px;}
+.swatch-random {background:linear-gradient(135deg,#f54962 0%,#f58e35 17%,#eecd34 30%,#45c46a 46%,#28c9c8 59%,#4589ff 73%,#a46bf2 87%,#ef69a5 100%);}
+.swatch-random-inner {display:grid;place-items:center;width:26px;height:26px;border-radius:5px;color:#161616;background:rgba(255,255,255,.3);}
 .editor-group {margin:20px 0;border-top:1px solid var(--cds-border-subtle);}
 .editor-group .section-heading {margin-top:12px;}
 .editor-exercise.cds--tile {padding:12px;margin:8px 0;min-height:0;}
@@ -373,3 +375,19 @@ html[data-theme=g10] { --hero-bg-rgb:244 244 244; }
 .rest-done .rest-timer-time {color:var(--cds-support-success);}
 @media (min-width:1056px){.finish-actions {position:sticky;top:80px;bottom:auto;}}
 @media (max-width:360px){.exercise-expand-trigger,.exercise-summary-content{gap:6px;}.exercise-expand-trigger>svg{width:16px;}}
+
+
+// Exercise image preview: the photo is a sibling of the series toggle, not a nested button.
+button.exercise-photo {position:relative;padding:0;border:0;}
+button.exercise-photo:focus-visible {outline:2px solid var(--cds-focus);outline-offset:2px;}
+.exercise-photo-zoom {position:absolute;right:2px;bottom:2px;display:grid;place-items:center;width:20px;height:20px;background:var(--cds-layer-01);color:var(--cds-icon-primary);border-radius:4px;}
+.exercise-image-frame {position:relative;display:block;overflow:hidden;width:100%;aspect-ratio:1;background:#f4f4f4;}
+.exercise-image-frame img.exercise-atlas {position:absolute;max-width:none;max-height:none;object-fit:fill;display:block;}
+.exercise-image-dialog {position:fixed;inset:0;margin:auto;width:min(92vw,560px);max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain;border:1px solid var(--cds-border-subtle);border-radius:var(--workout-radius);padding:0;background:var(--cds-layer-01);color:var(--cds-text-primary);box-shadow:0 16px 64px rgb(0 0 0 / .28);}
+.exercise-image-dialog::backdrop {background:rgb(0 0 0 / .65);}
+.exercise-image-dialog-header {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 12px 12px 20px;}
+.exercise-image-dialog-header h2 {font-size:20px;font-weight:500;line-height:1.25;overflow-wrap:anywhere;}
+.exercise-image-dialog-body {padding:0 16px 16px;}
+.exercise-image-dialog-body .exercise-image-frame {max-width:min(100%,calc(100dvh - 170px));margin:0 auto;border-radius:var(--workout-radius);}
+.exercise-image-dialog-body .exercise-custom-image {display:block;max-width:100%;max-height:calc(100dvh - 140px);object-fit:contain;margin:0 auto;border-radius:var(--workout-radius);}
+.exercise-image-dialog-body .muted {margin-top:10px;text-align:center;}

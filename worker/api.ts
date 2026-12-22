@@ -1,4 +1,4 @@
-import { COLORS, MUSCLES, dateKey, DEFAULT_REST_SECONDS, MAX_REST_SECONDS, changeExerciseCheck, type Group, type Draft, type Template, type Session, type Exercise } from '../src/model.ts';
+import { COLORS, isWorkoutColor, MUSCLES, dateKey, DEFAULT_REST_SECONDS, MAX_REST_SECONDS, changeExerciseCheck, type Group, type Draft, type Template, type Session, type Exercise } from '../src/model.ts';
 
 export interface Statement {
   bind(...values:unknown[]):Statement;
@@ -32,7 +32,7 @@ async function body(req:Request,max=150_000) {
 export function validateDraft(v:unknown):Draft {
   const data=obj(v);
   const name=str(data.name,80,'Informe um nome para a ficha.');
-  const color=COLORS.includes(data.color as typeof COLORS[number])?String(data.color):COLORS[0];
+  const color=isWorkoutColor(data.color)?data.color:COLORS[0];
   if(!Array.isArray(data.groups)||!data.groups.length||data.groups.length>MUSCLES.length)return invalid('Adicione ao menos um grupo de exercícios válido.');
   const ids=new Set<string>();let count=0;
   const groups:Group[]=data.groups.map(raw=>{

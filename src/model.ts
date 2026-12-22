@@ -1,9 +1,24 @@
 export const TZ = 'America/Sao_Paulo';
 export const MUSCLES = ['Peito','Costas','Bíceps','Tríceps','Ombros','Quadríceps','Posterior de coxa','Glúteos','Adutores','Panturrilhas','Abdômen','Antebraços','Cardio','Outros'] as const;
 export const COLORS = ['#4589ff','#42be65','#be95ff','#ff832b','#ee5396','#3ddbd9','#f1c21b'] as const;
-// Pick a different existing calendar color; the selected hex is saved normally.
-export function randomWorkoutColor(current:string,random:()=>number=Math.random):typeof COLORS[number] {
-  const options=COLORS.filter(color=>color!==current);
+// Five saturation/lightness bands, each with 50 evenly spaced hues.
+// The palette is deterministic and identical on the client and the Worker.
+function hslToHex(hue:number,saturation:number,lightness:number):string {
+  const s=saturation/100,l=lightness/100,a=s*Math.min(l,1-l);
+  const channel=(n:number)=>{const k=(n+hue/30)%12;return Math.round(255*(l-a*Math.max(-1,Math.min(k-3,9-k,1)))).toString(16).padStart(2,'0');};
+  return '#'+channel(0)+channel(8)+channel(4);
+}
+export const RANDOM_COLORS:readonly string[]=Array.from({length:250},(_,i)=>{
+  const bands=[[71,49],[72,57],[82,63],[58,53],[89,45]];
+  const [s,l]=bands[Math.floor(i/50)];
+  return hslToHex((i%50)*7.2+(Math.floor(i/50)*1.13),s,l);
+});
+export function isWorkoutColor(value:unknown):value is string {
+  return typeof value==='string'&&(COLORS.includes(value as typeof COLORS[number])||RANDOM_COLORS.includes(value));
+}
+// The selected hex is persisted, never re-randomized on render.
+export function randomWorkoutColor(current:string,random:()=>number=Math.random):string {
+  const options=RANDOM_COLORS.filter(color=>color!==current);
   return options[Math.floor(random()*options.length)];
 }
 export const CATALOG: Record<string,string[]> = {
