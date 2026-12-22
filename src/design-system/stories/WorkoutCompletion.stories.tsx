@@ -1,5 +1,5 @@
 import type {Meta,StoryObj} from '@storybook/react-vite';
-import {fn,expect} from 'storybook/test';
+import {fn,expect,waitFor} from 'storybook/test';
 import {WorkoutCompletion} from '../WorkoutCompletion.tsx';
 import {completedSession,today} from './fixtures.ts';
 
@@ -9,9 +9,13 @@ export default meta;
 type Story=StoryObj<typeof meta>;
 export const Concluido:Story={
   play:async({canvas,args,userEvent})=>{
-    await expect(canvas.getByRole('heading',{name:'Treino concluído!'})).toBeVisible();
-    await expect(canvas.getByText('3/3')).toBeVisible();
-    await expect(canvas.getByText('48 min')).toBeVisible();
+    // Wait for the deliberate reveal delays, not just the initial DOM mount.
+    await waitFor(async()=>{
+      await expect(canvas.getByRole('heading',{name:'Treino concluído!'})).toBeVisible();
+      await expect(canvas.getByText('3/3')).toBeVisible();
+      await expect(canvas.getByText('48 min')).toBeVisible();
+      await expect(canvas.getByRole('button',{name:'Voltar para o início'})).toBeVisible();
+    });
     await userEvent.click(canvas.getByRole('button',{name:'Voltar para o início'}));
     await expect(args.onHome).toHaveBeenCalled();
     await userEvent.click(canvas.getByRole('button',{name:'Ver histórico'}));
