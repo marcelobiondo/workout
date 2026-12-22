@@ -14,7 +14,7 @@ export function useLaunchMotion(initialLoading:boolean,homeReady:boolean){
     const elapsed=Number.isFinite(since)?performance.now()-since:0;
     // The network request and the logo run concurrently. On a slow connection
     // hand off to the ordinary loading screen instead of holding a splash.
-    const delay=reduced?0:Math.max(0,(initialLoading?1800:650)-elapsed);
+    const delay=reduced?0:Math.max(0,(initialLoading?2300:1400)-elapsed);
     const timer=window.setTimeout(()=>setDone(true),delay);
     return()=>clearTimeout(timer);
   },[initialLoading,done]);
@@ -24,7 +24,7 @@ export function useLaunchMotion(initialLoading:boolean,homeReady:boolean){
     if(!launch)return;
     launch.classList.add('launch-leaving');
     const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const timer=window.setTimeout(()=>launch.remove(),reduced?0:180);
+    const timer=window.setTimeout(()=>launch.remove(),reduced?0:280);
     return()=>clearTimeout(timer);
   },[done]);
   useLayoutEffect(()=>{
@@ -34,7 +34,7 @@ export function useLaunchMotion(initialLoading:boolean,homeReady:boolean){
   },[done,homeReady]);
   useEffect(()=>{
     if(!homeIntro)return;
-    const timer=window.setTimeout(()=>setHomeIntro(false),950);
+    const timer=window.setTimeout(()=>setHomeIntro(false),1400);
     return()=>clearTimeout(timer);
   },[homeIntro]);
   return {homeIntro};

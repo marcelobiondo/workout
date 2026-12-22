@@ -417,15 +417,15 @@ button.exercise-photo:focus-visible {outline:2px solid var(--cds-focus);outline-
 // No changes to Carbon type, color, layout or spacing foundations.
 @keyframes workout-home-fade {from{opacity:0}to{opacity:1}}
 @keyframes workout-home-rise {from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}
-.home-enter .today-hero .hero-photo {animation:workout-home-fade 380ms 60ms ease-out backwards;}
-.home-enter .today-hero .hero-inner {animation:workout-home-rise 320ms 110ms cubic-bezier(.2,.8,.2,1) backwards;}
-.home-enter .today-overview {animation:workout-home-rise 310ms 200ms cubic-bezier(.2,.8,.2,1) backwards;}
-.home-enter .today-workouts>.section-heading {animation:workout-home-rise 310ms 290ms cubic-bezier(.2,.8,.2,1) backwards;}
-.home-enter .today-workouts>.empty-state {animation:workout-home-rise 310ms 340ms cubic-bezier(.2,.8,.2,1) backwards;}
-.home-enter .today-cards>* {animation:workout-home-rise 310ms 340ms cubic-bezier(.2,.8,.2,1) backwards;}
-.home-enter .today-cards>*:nth-child(2) {animation-delay:390ms;}
-.home-enter .today-cards>*:nth-child(3) {animation-delay:440ms;}
-.home-enter .today-cards>*:nth-child(n+4) {animation-delay:490ms;}
+.home-enter .today-hero .hero-photo {animation:workout-home-fade 540ms 120ms ease-out backwards;}
+.home-enter .today-hero .hero-inner {animation:workout-home-rise 480ms 210ms cubic-bezier(.2,.8,.2,1) backwards;}
+.home-enter .today-overview {animation:workout-home-rise 460ms 350ms cubic-bezier(.2,.8,.2,1) backwards;}
+.home-enter .today-workouts>.section-heading {animation:workout-home-rise 460ms 480ms cubic-bezier(.2,.8,.2,1) backwards;}
+.home-enter .today-workouts>.empty-state {animation:workout-home-rise 450ms 550ms cubic-bezier(.2,.8,.2,1) backwards;}
+.home-enter .today-cards>* {animation:workout-home-rise 450ms 550ms cubic-bezier(.2,.8,.2,1) backwards;}
+.home-enter .today-cards>*:nth-child(2) {animation-delay:620ms;}
+.home-enter .today-cards>*:nth-child(3) {animation-delay:690ms;}
+.home-enter .today-cards>*:nth-child(n+4) {animation-delay:760ms;}
 
 // Workout complete: a restrained burst around a checkmark drawn as a stroke.
 .workout-completion {width:100%;max-width:480px;margin:clamp(20px,5vh,56px) auto 0;display:flex;flex-direction:column;align-items:center;gap:24px;text-align:center;}
