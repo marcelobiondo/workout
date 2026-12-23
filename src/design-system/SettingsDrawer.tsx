@@ -1,3 +1,4 @@
+import {PushPreferences} from './PushPreferences.tsx';
 import {useEffect,useId,useRef,useState} from 'react';
 import {Button,InlineNotification} from '@carbon/react';
 import {Close,Image as ImageIcon,Crop} from '@carbon/react/icons';
@@ -76,6 +77,10 @@ export function SettingsDrawer({open,onClose,theme,onTheme,coverVersion,coverAva
           <Button kind={theme==='g10'?'primary':'secondary'} aria-pressed={theme==='g10'} onClick={()=>onTheme('g10')}>Claro</Button>
           <Button kind={theme==='g100'?'primary':'secondary'} aria-pressed={theme==='g100'} onClick={()=>onTheme('g100')}>Escuro</Button>
         </div>
+      </section>
+      <section className="settings-section" aria-label="Notificações">
+        <h3>Notificações</h3>
+        <PushPreferences app="workout" active={open} enabledForUser={coverAvailable} preview={!!previewSrc}/>
       </section>
       <section className="settings-section" aria-labelledby={imageLabelId} aria-busy={coverBusy}>
         <h3 id={imageLabelId}>Imagem da tela inicial</h3>

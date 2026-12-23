@@ -29,5 +29,8 @@
       "pattern": "workout.marcelobiondo.com.br",
       "custom_domain": true
     }
+  ],
+  "compatibility_flags": [
+    "nodejs_compat"
   ]
 }

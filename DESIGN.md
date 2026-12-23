@@ -45,3 +45,5 @@ O padrão **CoverFramingDialog** permite movimentar a foto com toque/mouse, ajus
 - **Conclusão:** círculo, traçado progressivo do check, partículas discretas e resumo do registro confirmado pela API. O resumo usa contagem real e duração entre início e término; ações de Home e Histórico ficam disponíveis.
 - **Exclusão de treino:** ação destrutiva na página de detalhes, com diálogo de confirmação, foco inicial em Cancelar, botão danger e erro apresentado dentro do diálogo. Não exclui a ficha.
 - As animações respeitam `prefers-reduced-motion`, usam tokens Carbon e não adicionam bibliotecas de animação.
+
+- Notificações: na seção Preferências do menu lateral, o Toggle Carbon representa a inscrição neste dispositivo, com orientação para permissão bloqueada e iOS fora da Tela de Início. Teste manual disponível somente após ativação.

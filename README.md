@@ -64,3 +64,9 @@ Os testes utilizam um banco SQLite em memória, sem acessar dados de produção.
 ---
 
 Projeto pessoal de Marcelo Biondo.
+
+### Notificações Web Push
+- Menu hambúrguer → Preferências → Notificações. Ative no dispositivo, autorize no navegador e use “Enviar notificação de teste”.
+- No iOS/iPadOS 16.4+, abra o PWA instalado na Tela de Início.
+- Inscrições são individuais por conta e dispositivo. Desativar cancela o aparelho atual. A identidade VAPID é gerada no servidor e persistida no D1 privado; não exporte as chaves nem registre endpoints em logs.
+- Por enquanto, não há rotina automática de treino: apenas o envio de teste iniciado pelo usuário.

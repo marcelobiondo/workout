@@ -471,3 +471,9 @@ button.exercise-photo:focus-visible {outline:2px solid var(--cds-focus);outline-
   .home-enter *, .workout-completion * {animation:none!important;}
   .completion-check path {stroke-dashoffset:0;}
 }
+
+/* User/device notification preference, also used in the shared settings pattern. */
+.push-preferences { display:flex; flex-direction:column; align-items:stretch; gap:12px; min-width:0; }
+.push-preferences .push-description, .push-preferences .push-hint, .push-preferences .push-feedback { font-size:0.875rem; line-height:1.5; margin:0; color:var(--cds-text-secondary); }
+.push-preferences .push-feedback-error { color:var(--cds-support-error); }
+.push-preferences .cds--btn { max-width:none; width:100%; }

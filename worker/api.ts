@@ -1,3 +1,4 @@
+import {handlePush} from './push.ts';
 import {DEFAULT_COVER_FRAMING,isCoverFraming,type CoverFraming} from '../src/cover-framing.ts';
 import { COLORS, isWorkoutColor, MUSCLES, dateKey, DEFAULT_REST_SECONDS, MAX_REST_SECONDS, changeExerciseCheck, type Group, type Draft, type Template, type Session, type Exercise } from '../src/model.ts';
 
@@ -147,6 +148,7 @@ export async function handleApi(req:Request,env:Env,identity:Identity):Promise<R
   const owner=identity.key,db=env.DB,url=new URL(req.url), path=url.pathname,method=req.method;
   try {
     if(!['GET','HEAD'].includes(method)&&req.headers.get('origin')!==url.origin)throw new HttpError(403,'Origem não autorizada.');
+    if(path.startsWith('/api/push/'))return await handlePush(req,db,owner,{title:'Workout',origin:'https://workout.marcelobiondo.com.br'},r=>body(r,8192));
     if(path==='/api/bootstrap'&&method==='GET') {
       // Only return the authenticated account’s own records.
       const [templates,sessions,checks,cover]=await Promise.all([
