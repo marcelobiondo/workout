@@ -47,3 +47,11 @@ test('every illustration atlas is bundled as a nonempty JPEG asset',()=>{
     assert.ok(data.length>5000&&data[0]===0xff&&data[1]===0xd8);
   }
 });
+test('the corrected wide row uses its own image without changing the leg press',()=>{
+  const row=exerciseIllustration('Remada aberta');
+  assert.deepEqual(row,{src:'/exercises/remada-aberta-v2.jpg',columns:1,rows:1,column:0,row:0});
+  assert.deepEqual(exerciseIllustration('Remada baixa aberta'),row);
+  const data=readFileSync(new URL('../public/exercises/remada-aberta-v2.jpg',import.meta.url));
+  assert.ok(data.length>5000&&data[0]===0xff&&data[1]===0xd8);
+  assert.deepEqual(exerciseIllustration('Leg press unilateral'),{src:'/exercises/atlas-12.jpg',columns:2,rows:1,column:1,row:0});
+});

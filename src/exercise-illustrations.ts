@@ -97,6 +97,8 @@ ILLUSTRATION_ATLASES.forEach((names,index)=>{
   const columns=names.length===2?2:3,rows=Math.ceil(names.length/columns);
   names.forEach((name,cell)=>lookup.set(normalize(name),{src:'/exercises/atlas-'+String(index+1).padStart(2,'0')+'.jpg',columns,rows,column:cell%columns,row:Math.floor(cell/columns)}));
 });
+// Keep the original leg-press atlas untouched while replacing only the row illustration.
+lookup.set(normalize('Remada aberta'),{src:'/exercises/remada-aberta-v2.jpg',columns:1,rows:1,column:0,row:0});
 const aliases=new Map(Object.entries({
   'supino':'Supino reto',
   'remada com halter':'Remada unilateral',
