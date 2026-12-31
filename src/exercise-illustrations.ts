@@ -85,6 +85,10 @@ export const ILLUSTRATION_ATLASES=[
   [
     "Rosca de punho",
     "Rosca inversa"
+  ],
+  [
+    "Remada aberta",
+    "Leg press unilateral"
   ]
 ] as const;
 const normalize=(name:string)=>name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/\s+/g,' ');
@@ -93,7 +97,25 @@ ILLUSTRATION_ATLASES.forEach((names,index)=>{
   const columns=names.length===2?2:3,rows=Math.ceil(names.length/columns);
   names.forEach((name,cell)=>lookup.set(normalize(name),{src:'/exercises/atlas-'+String(index+1).padStart(2,'0')+'.jpg',columns,rows,column:cell%columns,row:Math.floor(cell/columns)}));
 });
-const aliases=new Map(Object.entries({'supino':'Supino reto','remada com halter':'Remada unilateral','flexao':'Flexão de braço','bicicleta':'Bicicleta ergométrica','triceps na corda':'Tríceps corda','triceps na barra':'Tríceps barra','hip thrust':'Elevação pélvica','leg curl deitado':'Mesa flexora','cadeira extensora de pernas':'Cadeira extensora'}));
+const aliases=new Map(Object.entries({
+  'supino':'Supino reto',
+  'remada com halter':'Remada unilateral',
+  'remada fechada':'Remada baixa',
+  'remada baixa fechada':'Remada baixa',
+  'remada baixa aberta':'Remada aberta',
+  'crucifixo invertido':'Crucifixo inverso',
+  'cadeira adultora':'Cadeira adutora',
+  'adultora':'Cadeira adutora',
+  'adutora':'Cadeira adutora',
+  'leg press 45 unilateral':'Leg press unilateral',
+  'flexao':'Flexão de braço',
+  'bicicleta':'Bicicleta ergométrica',
+  'triceps na corda':'Tríceps corda',
+  'triceps na barra':'Tríceps barra',
+  'hip thrust':'Elevação pélvica',
+  'leg curl deitado':'Mesa flexora',
+  'cadeira extensora de pernas':'Cadeira extensora'
+}));
 export function exerciseIllustration(name:string):ExerciseIllustration|undefined {
   const id=normalize(name);
   const alias=aliases.get(id);

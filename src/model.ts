@@ -24,11 +24,11 @@ export function randomWorkoutColor(current:string,random:()=>number=Math.random)
 }
 export const CATALOG: Record<string,string[]> = {
   Peito: ['Supino reto','Supino inclinado','Supino com halteres','Crucifixo','Peck deck','Crossover','Flexão de braço'],
-  Costas: ['Puxada alta','Puxada neutra','Remada baixa','Remada curvada','Remada unilateral','Barra fixa','Pullover na polia'],
+  Costas: ['Puxada alta','Puxada neutra','Remada baixa','Remada aberta','Remada curvada','Remada unilateral','Barra fixa','Pullover na polia'],
   Bíceps: ['Rosca direta','Rosca alternada','Rosca martelo','Rosca Scott','Rosca na polia'],
   Tríceps: ['Tríceps corda','Tríceps barra','Tríceps francês','Tríceps testa','Mergulho'],
   Ombros: ['Elevação lateral','Desenvolvimento','Elevação frontal','Crucifixo inverso','Face pull'],
-  Quadríceps: ['Agachamento','Leg press','Cadeira extensora','Hack squat','Afundo','Agachamento búlgaro'],
+  Quadríceps: ['Agachamento','Leg press','Leg press unilateral','Cadeira extensora','Hack squat','Afundo','Agachamento búlgaro'],
   'Posterior de coxa': ['Mesa flexora','Cadeira flexora','Stiff','Levantamento terra romeno'],
   Glúteos: ['Elevação pélvica','Cadeira abdutora','Coice na polia','Agachamento sumô'],
   Adutores: ['Cadeira adutora','Adução de quadril na polia'],

@@ -6,7 +6,7 @@ import {exerciseIllustration,ILLUSTRATION_ATLASES} from '../src/exercise-illustr
 
 test('every built-in exercise has a unique illustration cell',()=>{
   const names=Object.values(CATALOG).flat();
-  assert.equal(names.length,62);
+  assert.equal(names.length,64);
   assert.deepEqual(new Set(ILLUSTRATION_ATLASES.flat()),new Set(names));
   const cells=names.map(name=>{
     const asset=exerciseIllustration(name);
@@ -20,6 +20,25 @@ test('every built-in exercise has a unique illustration cell',()=>{
   assert.deepEqual(exerciseIllustration('elevação pelvica'),exerciseIllustration('Elevação pélvica'));
   assert.deepEqual(exerciseIllustration('hip thrust'),exerciseIllustration('Elevação pélvica'));
   assert.equal(exerciseIllustration('Exercício personalizado sem referência'),undefined);
+});
+test('existing custom spellings and newly illustrated exercise variants resolve correctly',()=>{
+  const aliases=[
+    ['Crucifixo invertido','Crucifixo inverso'],
+    ['Cadeira Adultora','Cadeira adutora'],
+    ['Adultora','Cadeira adutora'],
+    ['Remada fechada','Remada baixa'],
+    ['Remada baixa fechada','Remada baixa'],
+    ['Remada baixa aberta','Remada aberta'],
+    ['Leg press 45 unilateral','Leg press unilateral'],
+  ];
+  for(const [label,canonical] of aliases){
+    const expected=exerciseIllustration(canonical);
+    assert.ok(expected,canonical);
+    assert.deepEqual(exerciseIllustration(label),expected,label);
+  }
+  assert.notDeepEqual(exerciseIllustration('Remada aberta'),exerciseIllustration('Remada fechada'));
+  assert.notDeepEqual(exerciseIllustration('Leg press unilateral'),exerciseIllustration('Leg press'));
+  assert.notDeepEqual(exerciseIllustration('Cadeira Adultora'),exerciseIllustration('Cadeira abdutora'));
 });
 test('every illustration atlas is bundled as a nonempty JPEG asset',()=>{
   for(const [index,names] of ILLUSTRATION_ATLASES.entries()){
