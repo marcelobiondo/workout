@@ -1,6 +1,7 @@
 import type {Meta,StoryObj} from '@storybook/react-vite';
 import {fn,expect,waitFor} from 'storybook/test';
 import {WorkoutCompletion} from '../WorkoutCompletion.tsx';
+import {quoteForSession} from '../../anime-quotes.ts';
 import {completedSession,today} from './fixtures.ts';
 
 const session={...completedSession,day:today,startedAt:today+'T12:00:00Z',finishedAt:today+'T12:48:00Z'};
@@ -14,6 +15,8 @@ export const Concluido:Story={
       await expect(canvas.getByRole('heading',{name:'Treino concluído!'})).toBeVisible();
       await expect(canvas.getByText('3/3')).toBeVisible();
       await expect(canvas.getByText('48 min')).toBeVisible();
+      await expect(canvas.getByText(quoteForSession(session.id).character)).toBeVisible();
+      await expect(canvas.getByRole('list',{name:'Grupos de exercícios'})).toBeVisible();
       await expect(canvas.getByRole('button',{name:'Voltar para o início'})).toBeVisible();
     });
     await userEvent.click(canvas.getByRole('button',{name:'Voltar para o início'}));
@@ -23,3 +26,4 @@ export const Concluido:Story={
   }
 };
 export const Parcial:Story={args:{session:{...session,checked:['supino']},displayName:'Gabriele'}};
+

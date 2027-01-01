@@ -3,11 +3,14 @@ import {Button,Tile} from '@carbon/react';
 import {ArrowRight,Calendar} from '@carbon/react/icons';
 import {sessionSummary,durationLabel} from '../session-summary.ts';
 import type {Session} from '../model.ts';
+import {quoteForSession} from '../anime-quotes.ts';
 
 export function WorkoutCompletion({session,displayName,onHome,onHistory}:{session:Session;displayName?:string;onHome:()=>void;onHistory:()=>void}){
   const heading=useRef<HTMLHeadingElement>(null);
   useEffect(()=>{heading.current?.focus({preventScroll:true});},[]);
   const {done,total,durationMinutes}=sessionSummary(session);
+  const quote=quoteForSession(session.id);
+  const checked=new Set(session.checked);
   return <section className="workout-completion" aria-labelledby="completion-title">
     <div className="completion-visual" aria-hidden="true">
       <div className="completion-burst">{Array.from({length:8},(_,i)=><span key={i}/>)}</div>
@@ -27,10 +30,18 @@ export function WorkoutCompletion({session,displayName,onHome,onHistory}:{sessio
         <Tile className="completion-metric"><strong>{done}/{total}</strong><span>Exercícios realizados</span></Tile>
         <Tile className="completion-metric"><strong>{durationLabel(durationMinutes)}</strong><span>Duração</span></Tile>
       </div>
+      <ul className="completion-groups" aria-label="Grupos de exercícios">
+        {session.groups.map(group=><li key={group.id}><span>{group.name}</span><span>{group.exercises.filter(ex=>checked.has(ex.id)).length}/{group.exercises.length}</span></li>)}
+      </ul>
     </div>
+    <figure className="completion-quote">
+      <blockquote>“{quote.text}”</blockquote>
+      <figcaption><strong>{quote.character}</strong><span>{quote.anime}</span></figcaption>
+    </figure>
     <div className="completion-actions">
       <Button renderIcon={ArrowRight} onClick={onHome}>Voltar para o início</Button>
       <Button kind="secondary" renderIcon={Calendar} onClick={onHistory}>Ver histórico</Button>
     </div>
   </section>;
 }
+

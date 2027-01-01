@@ -1,10 +1,11 @@
 import {coverFramingStyle,type CoverFraming} from '../cover-framing.ts';
 import {useEffect,useState,type CSSProperties,type ReactNode} from 'react';
 import {Button,Checkbox,Column,Grid,Tile} from '@carbon/react';
-import {ArrowLeft,ArrowRight,Calendar,Checkmark,ChevronDown,ChevronUp,ChevronLeft,ChevronRight,Edit,Home,List} from '@carbon/react/icons';
+import {ArrowLeft,ArrowRight,Calendar,Checkmark,ChevronDown,ChevronUp,ChevronLeft,ChevronRight,Edit,Home,List,Time} from '@carbon/react/icons';
 import {addDays,completedSets,DEFAULT_REST_SECONDS,defaultWorkoutCover,exerciseCount,formatDay,labelDays,weightLabel,type Exercise,type Group,type Session,type Template} from '../model.ts';
 
 import {Photo} from './ExercisePhoto.tsx';
+import {durationLabel,elapsedClock,sessionElapsedSeconds,sessionSummary} from '../session-summary.ts';
 import {RestTimer,useRestTimer} from './RestTimer.tsx';
 
 export type Page='today'|'templates'|'history'|'active'|'editor'|'detail'|'completed';
@@ -61,9 +62,10 @@ export function WeekStrip({today,sessions,onDay}:{today:string;sessions:Session[
   </section>;
 }
 function SessionRow({session,open}:{session:Session;open:()=>void}){
+  const duration=session.status==='completed'?sessionSummary(session).durationMinutes:null;
   return <button className="session-row" onClick={open}>
     <span className="session-color" style={{background:session.color}}/>
-    <div className="session-info"><strong>{session.name}</strong><span>{groupsLabel(session.groups)}</span></div>
+    <div className="session-info"><strong>{session.name}</strong><span>{groupsLabel(session.groups)}</span>{session.status==='completed'&&<span className="session-duration"><Time size={14} aria-hidden="true"/><span>Duração: {durationLabel(duration)}</span></span>}</div>
     <StatusLabel session={session}/><ChevronRight size={18}/>
   </button>;
 }
@@ -139,13 +141,31 @@ export const templateCoverUrl=(id:string,version:string)=>'/api/templates/'+id+'
 export function WorkoutCoverImage({src,fallback,className,framing}:{src:string;fallback:string;className:string;framing?:CoverFraming}){
   return <img key={src} className={className} src={src} alt="" style={coverFramingStyle(framing)} onError={e=>{if(!e.currentTarget.src.endsWith(fallback))e.currentTarget.src=fallback;}}/>;
 }
+export function WorkoutElapsed({session}:{session:Session}){
+  const [now,setNow]=useState(()=>Date.now());
+  useEffect(()=>{
+    const update=()=>setNow(Date.now());
+    update();
+    if(session.status!=='active')return;
+    const interval=window.setInterval(update,1000);
+    document.addEventListener('visibilitychange',update);
+    window.addEventListener('pageshow',update);
+    window.addEventListener('focus',update);
+    return()=>{window.clearInterval(interval);document.removeEventListener('visibilitychange',update);window.removeEventListener('pageshow',update);window.removeEventListener('focus',update);};
+  },[session.id,session.status]);
+  return <div className="workout-elapsed" role="timer" aria-label="Tempo de treino" aria-live="off">
+    <Time size={20} aria-hidden="true"/>
+    <div><span>Tempo de treino</span><strong>{elapsedClock(sessionElapsedSeconds(session,now))}</strong></div>
+  </div>;
+}
 export function WorkoutHero({session,back}:{session:Session;back:()=>void}){
   const fallback=defaultWorkoutCover(session.templateId);
   return <section className="today-hero workout-hero" aria-label="Treino em andamento">
     <WorkoutCoverImage className="hero-photo" src={session.coverVersion?templateCoverUrl(session.templateId,session.coverVersion):fallback} fallback={fallback} framing={session.coverFraming}/>
     <div className="hero-inner">
-      <div className="workout-hero-controls"><IconButton label="Voltar" onClick={back}><ArrowLeft size={22}/></IconButton><StatusLabel session={session}/></div>
+      <div className="workout-hero-controls"><IconButton label="Voltar" onClick={back}><ArrowLeft size={22}/></IconButton><div className="workout-hero-state"><StatusLabel session={session}/><WorkoutElapsed session={session}/></div></div>
       <div className="page-heading today-heading"><h1>{session.name}</h1><p className="muted">{groupsLabel(session.groups)}</p></div>
     </div>
   </section>;
 }
+

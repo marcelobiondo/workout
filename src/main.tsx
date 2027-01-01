@@ -12,6 +12,7 @@ import {clearRestTimer} from './design-system/RestTimer.tsx';
 import {SettingsDrawer,homeCoverUrl,DEFAULT_HOME_COVER} from './design-system/SettingsDrawer.tsx';
 import {useLaunchMotion} from './design-system/useLaunchMotion.ts';
 import {WorkoutCompletion} from './design-system/WorkoutCompletion.tsx';
+import {durationLabel,sessionSummary} from './session-summary.ts';
 import {DeleteSessionDialog} from './design-system/DeleteSessionDialog.tsx';
 
 import {Active,ExerciseList,History,IconButton,lastCompleted,NAV,Navigation,Photo,SectionHeading,StatusLabel,templateCoverUrl,WeekStrip,WorkoutCard,WorkoutCoverImage,WorkoutHero,type Page} from './design-system/patterns.tsx';
@@ -219,7 +220,7 @@ function App(){
         {page==='active'&&active&&<Active key={active.id} session={active} busy={busy} onCheck={onCheck} onFinish={finish} onCancel={cancel}/>}
         {page==='active'&&!active&&<Tile className="empty-state"><h3>Nenhum treino em andamento</h3><Button onClick={()=>go('today')}>Voltar para hoje</Button></Tile>}
         {page==='completed'&&detail&&<WorkoutCompletion key={detail.id} session={detail} displayName={data.user.displayName} onHome={()=>go('today')} onHistory={()=>{setDay(detail.day);go('history');}}/>}
-        {page==='detail'&&detail&&<><div className="subnav"><IconButton label="Voltar ao histórico" onClick={()=>go('history')}><ArrowLeft/></IconButton><StatusLabel session={detail}/></div><div className="page-heading"><p className="eyebrow">{formatDay(detail.day)}</p><h1>{detail.name}</h1><p className="muted">{detail.checked.length} de {exerciseCount(detail.groups)} exercícios marcados</p></div><ExerciseList session={detail} interactive={false} busy={false}/>{detail.status==='completed'&&<div className="history-delete-action"><Button kind="danger--ghost" renderIcon={TrashCan} disabled={busy} onClick={()=>setDeleteTarget(detail)}>Excluir treino</Button></div>}</>}
+        {page==='detail'&&detail&&<><div className="subnav"><IconButton label="Voltar ao histórico" onClick={()=>go('history')}><ArrowLeft/></IconButton><StatusLabel session={detail}/></div><div className="page-heading"><p className="eyebrow">{formatDay(detail.day)}</p><h1>{detail.name}</h1><p className="muted">{detail.checked.length} de {exerciseCount(detail.groups)} exercícios marcados</p>{detail.status==='completed'&&<p className="history-duration">Duração: <strong>{durationLabel(sessionSummary(detail).durationMinutes)}</strong></p>}</div><ExerciseList session={detail} interactive={false} busy={false}/>{detail.status==='completed'&&<div className="history-delete-action"><Button kind="danger--ghost" renderIcon={TrashCan} disabled={busy} onClick={()=>setDeleteTarget(detail)}>Excluir treino</Button></div>}</>}
       </>}
       </div>
     </main>
@@ -229,4 +230,5 @@ function App(){
 }
 createRoot(document.getElementById('root')!).render(<App/>);
 if('serviceWorker'in navigator&&import.meta.env.PROD)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
+
 
