@@ -204,7 +204,7 @@ function App(){
           <Grid fullWidth className="workspace-grid today-grid">
           <Column sm={4} md={8} lg={6} className="workspace-column today-overview">
           <WeekStrip today={today} sessions={data.sessions} onDay={chooseDay}/>
-          {last&&<div className="last-session"><span className="dot" style={{background:last.color}}/> <span>Último treino: <strong>{last.name}</strong> · {labelDays(today,last.day)}</span></div>}
+          <Tile className="resume-tile"><div><h3>Nutrition</h3><p>Planeje as refeições da semana de acordo com sua rotina, sem compensar calorias de treino.</p></div><Button kind="tertiary" href="https://nutrition.marcelobiondo.com.br/" target="_blank" rel="noopener noreferrer">Abrir Nutrition</Button></Tile>{last&&<div className="last-session"><span className="dot" style={{background:last.color}}/> <span>Último treino: <strong>{last.name}</strong> · {labelDays(today,last.day)}</span></div>}
           {active&&<Tile className="resume-tile"><div><StatusLabel session={active}/><h3>{active.name}</h3><p>{active.checked.length} de {exerciseCount(active.groups)} exercícios</p></div><Button kind="primary" size="md" renderIcon={ArrowRight} onClick={()=>go('active')}>Retomar</Button></Tile>}
           </Column><Column sm={4} md={8} lg={10} className="workspace-column today-workouts">
           <SectionHeading action={<IconButton label="Nova ficha" onClick={()=>edit()}><Add size={24}/></IconButton>}>O que vamos treinar hoje?</SectionHeading>
