@@ -204,11 +204,12 @@ function App(){
           <Grid fullWidth className="workspace-grid today-grid">
           <Column sm={4} md={8} lg={6} className="workspace-column today-overview">
           <WeekStrip today={today} sessions={data.sessions} onDay={chooseDay}/>
-          <Tile className="resume-tile"><div><h3>Nutrition</h3><p>Planeje as refeições da semana de acordo com sua rotina, sem compensar calorias de treino.</p></div><Button kind="tertiary" href="https://nutrition.marcelobiondo.com.br/" target="_blank" rel="noopener noreferrer">Abrir Nutrition</Button></Tile>{last&&<div className="last-session"><span className="dot" style={{background:last.color}}/> <span>Último treino: <strong>{last.name}</strong> · {labelDays(today,last.day)}</span></div>}
+          {last&&<div className="last-session"><span className="dot" style={{background:last.color}}/> <span>Último treino: <strong>{last.name}</strong> · {labelDays(today,last.day)}</span></div>}
           {active&&<Tile className="resume-tile"><div><StatusLabel session={active}/><h3>{active.name}</h3><p>{active.checked.length} de {exerciseCount(active.groups)} exercícios</p></div><Button kind="primary" size="md" renderIcon={ArrowRight} onClick={()=>go('active')}>Retomar</Button></Tile>}
           </Column><Column sm={4} md={8} lg={10} className="workspace-column today-workouts">
           <SectionHeading action={<IconButton label="Nova ficha" onClick={()=>edit()}><Add size={24}/></IconButton>}>O que vamos treinar hoje?</SectionHeading>
           {data.templates.length?<div className="workout-grid today-cards">{data.templates.map(t=><WorkoutCard key={t.id} template={t} sessions={data.sessions} today={today} onStart={()=>start(t)} disabled={busy||!!active}/>)}</div>:<Tile className="empty-state"><List size={32}/><h3>Crie sua primeira ficha</h3><p>Escolha os grupos, exercícios, cargas, repetições ou duração.</p><Button renderIcon={Add} onClick={()=>edit()}>Criar ficha</Button></Tile>}
+          <Tile className="nutrition-link-tile"><div><h3>Nutrition</h3><p>Organize seu cardápio semanal.</p></div><Button kind="tertiary" size="sm" href="https://nutrition.marcelobiondo.com.br/" target="_blank" rel="noopener noreferrer" renderIcon={ArrowRight}>Abrir Nutrition</Button></Tile>
           </Column></Grid>
         </>}
         {page==='templates'&&<>

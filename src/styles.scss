@@ -501,3 +501,9 @@ button.exercise-photo:focus-visible {outline:2px solid var(--cds-focus);outline-
 
 .completion-cardio-rebuke {border-inline-start-color:var(--cds-support-warning);}
 .completion-cardio-label {font-size:13px;font-weight:600;line-height:1.4;color:var(--cds-text-primary);margin:0;}
+
+/* Secondary ecosystem link, below the workout cards. */
+.nutrition-link-tile.cds--tile {display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:24px;padding:16px;}
+.nutrition-link-tile h3 {font-size:16px;margin:0 0 4px;}
+.nutrition-link-tile p {font-size:13px;color:var(--cds-text-secondary);margin:0;}
+@media(prefers-reduced-motion:no-preference){.home-enter .today-workouts>.nutrition-link-tile {animation:workout-home-rise 450ms 820ms cubic-bezier(.2,.8,.2,1) backwards;}}
