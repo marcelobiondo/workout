@@ -498,3 +498,6 @@ button.exercise-photo:focus-visible {outline:2px solid var(--cds-focus);outline-
 .completion-quote blockquote {font-size:clamp(18px,4.7vw,23px);line-height:1.4;font-weight:500;margin:0;overflow-wrap:anywhere;}
 .completion-quote figcaption {display:flex;flex-direction:column;gap:4px;font-size:13px;line-height:1.3;color:var(--cds-text-secondary);}
 .completion-quote figcaption strong {color:var(--cds-text-primary);font-weight:500;font-size:14px;}
+
+.completion-cardio-rebuke {border-inline-start-color:var(--cds-support-warning);}
+.completion-cardio-label {font-size:13px;font-weight:600;line-height:1.4;color:var(--cds-text-primary);margin:0;}
